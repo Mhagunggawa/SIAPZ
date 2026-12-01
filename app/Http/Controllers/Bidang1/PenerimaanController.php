@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 use App\Support\IndonesianParser;
+use App\Support\TransactionSummaryHelper;
 use App\Support\Xlsx;
 use Carbon\Carbon;
 
@@ -24,11 +25,8 @@ class PenerimaanController extends Controller
         $tahun = (int) $request->get('tahun', date('Y'));
         $bulan = $request->get('bulan');
 
-        $query = PenerimaanPengumpulan::with(['creator', 'konfirmasi.muzaki'])->whereYear('tanggal_penerimaan', $tahun);
-
-        if ($bulan) {
-            $query->whereMonth('tanggal_penerimaan', $bulan);
-        }
+        $query = PenerimaanPengumpulan::with(['creator', 'konfirmasi.muzaki']);
+        TransactionSummaryHelper::applyDateFilter($query, $request, 'tanggal_penerimaan', $tahun, $bulan);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -40,13 +38,17 @@ class PenerimaanController extends Controller
 
         // Totals for the filtered period (diambil sebelum paginate agar tidak terkena OFFSET)
         $totals = (clone $query)->toBase()
-            ->selectRaw('COALESCE(SUM(jumlah_zakat), 0) as zakat, COALESCE(SUM(jumlah_infak), 0) as infak, COALESCE(SUM(jumlah_infak_terikat), 0) as terikat, COALESCE(SUM(total_penerimaan), 0) as grand, COALESCE(SUM(jumlah_muzaki), 0) as muzaki')
+            ->selectRaw('COALESCE(SUM(jumlah_zakat), 0) as zakat, COALESCE(SUM(jumlah_infak), 0) as infak, COALESCE(SUM(jumlah_infak_terikat), 0) as terikat, COALESCE(SUM(total_penerimaan), 0) as grand, COALESCE(SUM(jumlah_muzaki), 0) as muzaki, COUNT(*) as jumlah_penerimaan')
             ->first();
         $totalZakat = (float) ($totals->zakat ?? 0);
         $totalInfak = (float) ($totals->infak ?? 0);
         $totalInfakTerikat = (float) ($totals->terikat ?? 0);
         $grandTotal = (float) ($totals->grand ?? 0);
         $totalMuzaki = (int) ($totals->muzaki ?? 0);
+        $tableSummary = [
+            'total_nominal' => $grandTotal,
+            'jumlah_penerimaan' => (int) ($totals->jumlah_penerimaan ?? 0),
+        ];
 
         $penerimaans = $query->latest('tanggal_penerimaan')->latest('id')->paginate(15)->withQueryString();
 
@@ -58,7 +60,8 @@ class PenerimaanController extends Controller
             'totalInfak',
             'totalInfakTerikat',
             'grandTotal',
-            'totalMuzaki'
+            'totalMuzaki',
+            'tableSummary'
         ));
     }
 

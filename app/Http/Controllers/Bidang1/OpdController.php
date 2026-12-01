@@ -10,6 +10,7 @@ use App\Models\Opd;
 use App\Models\Muzaki;
 use App\Models\ActivityLog;
 use App\Support\IndonesianParser;
+use App\Support\TransactionSummaryHelper;
 use App\Support\Xlsx;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,11 +25,8 @@ class OpdController extends Controller
         $bulan = $request->get('bulan');
         $opdId = $request->get('opd_id');
 
-        $query = PenerimaanOpd::with('opd', 'creator')->where('tahun', $tahun);
-
-        if ($bulan) {
-            $query->where('bulan', $bulan);
-        }
+        $query = PenerimaanOpd::with('opd', 'creator');
+        TransactionSummaryHelper::applyDateFilter($query, $request, 'tanggal_setor', $tahun, $bulan, 'tahun', 'bulan');
 
         if ($opdId) {
             $query->where('opd_id', $opdId);
@@ -46,12 +44,16 @@ class OpdController extends Controller
         }
 
         $totals = (clone $query)->toBase()
-            ->selectRaw('COALESCE(SUM(penghasilan_kotor), 0) as gaji, COALESCE(SUM(potongan_zakat), 0) as zakat, COALESCE(SUM(potongan_infak), 0) as infak, COALESCE(SUM(total_potongan), 0) as grand')
+            ->selectRaw('COALESCE(SUM(penghasilan_kotor), 0) as gaji, COALESCE(SUM(potongan_zakat), 0) as zakat, COALESCE(SUM(potongan_infak), 0) as infak, COALESCE(SUM(total_potongan), 0) as grand, COUNT(*) as jumlah_penerimaan')
             ->first();
         $totalGaji = (float) ($totals->gaji ?? 0);
         $totalZakat = (float) ($totals->zakat ?? 0);
         $totalInfak = (float) ($totals->infak ?? 0);
         $grandTotal = (float) ($totals->grand ?? 0);
+        $tableSummary = [
+            'total_nominal' => $grandTotal,
+            'jumlah_penerimaan' => (int) ($totals->jumlah_penerimaan ?? 0),
+        ];
 
         $potongans = $query->latest('tanggal_setor')->paginate(15)->withQueryString();
         $opds = Opd::orderBy('name')->get();
@@ -65,7 +67,8 @@ class OpdController extends Controller
             'totalGaji',
             'totalZakat',
             'totalInfak',
-            'grandTotal'
+            'grandTotal',
+            'tableSummary'
         ));
     }
 

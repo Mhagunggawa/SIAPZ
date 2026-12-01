@@ -69,11 +69,12 @@
                         @endfor
                     </select>
                 </div>
+                @include('shared.date-range-inputs', ['colClass' => 'col-lg-2'])
                 <div class="col-lg-1 d-flex gap-1 align-items-end pt-3 pt-lg-0">
                     <button class="btn btn-baznas w-100" title="Terapkan Filter">
                         <i class="bi bi-filter"></i>
                     </button>
-                    @if(request()->hasAny(['search', 'modul', 'asnaf', 'bulan', 'tahun']))
+                    @if(request()->hasAny(['search', 'modul', 'asnaf', 'bulan', 'tahun', 'tanggal_mulai', 'tanggal_selesai']))
                         <a href="{{ route('bidang2.mustahik.index') }}" class="btn btn-light border" title="Reset Filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
@@ -182,6 +183,10 @@
                 </table>
             </div>
         </div>
+        @include('shared.table-summary-bar', [
+            'totalNominal' => $tableSummary['total_nominal'] ?? 0,
+            'jumlahPenerimaan' => $tableSummary['jumlah_penerimaan'] ?? $rows->total(),
+        ])
         @if($rows->hasPages())
             <div class="card-footer bg-white py-2.5 px-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <small class="text-muted">Menampilkan {{ $rows->firstItem() }}–{{ $rows->lastItem() }} dari {{ $rows->total() }} data</small>

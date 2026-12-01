@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use App\Models\MasterAkunAmil;
 use App\Models\TransaksiAmil;
 use App\Models\ActivityLog;
+use App\Support\TransactionSummaryHelper;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
@@ -18,17 +19,19 @@ class AmilController extends Controller
         $tahun = (int) $request->get('tahun', date('Y'));
         $bulan = $request->get('bulan');
         $akunId = $request->get('akun_id');
+        $jenisTransaksi = $request->get('jenis_transaksi');
 
         $akuns = MasterAkunAmil::where('is_active', true)->get();
 
-        $query = TransaksiAmil::with(['akunAmil', 'creator'])->whereYear('tanggal', $tahun);
-
-        if ($bulan) {
-            $query->whereMonth('tanggal', $bulan);
-        }
+        $query = TransaksiAmil::with(['akunAmil', 'creator']);
+        TransactionSummaryHelper::applyDateFilter($query, $request, 'tanggal', $tahun, $bulan);
 
         if ($akunId) {
             $query->where('master_akun_amil_id', $akunId);
+        }
+
+        if (in_array($jenisTransaksi, ['debit', 'kredit'], true)) {
+            $query->where('jenis_transaksi', $jenisTransaksi);
         }
 
         if ($request->filled('search')) {
@@ -44,6 +47,7 @@ class AmilController extends Controller
         $totalDebit = $periodTotals['debit'];
         $totalKredit = $periodTotals['kredit'];
         $saldoPeriode = $totalDebit - $totalKredit;
+        $tableSummary = TransactionSummaryHelper::summarizeQuery($query, 'nominal', "jenis_transaksi = 'debit'");
 
         $transaksis = $query->latest('tanggal')->latest('id')->paginate(15)->withQueryString();
 
@@ -68,11 +72,13 @@ class AmilController extends Controller
             'tahun',
             'bulan',
             'akunId',
+            'jenisTransaksi',
             'akuns',
             'transaksis',
             'totalDebit',
             'totalKredit',
             'saldoPeriode',
+            'tableSummary',
             'akunBalances',
             'totalSemuaKas'
         ));

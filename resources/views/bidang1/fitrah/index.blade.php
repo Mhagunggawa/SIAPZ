@@ -126,22 +126,23 @@
     <div class="card card-custom mb-3 shadow-sm border">
         <div class="card-body p-3">
             <form method="GET" action="{{ route('bidang1.fitrah.index') }}" class="row g-2 align-items-end">
-                <div class="col-md-5">
+                <div class="col-lg-3 col-md-4">
                     <label class="form-label small fw-bold text-muted mb-1">Cari UPZ / Muzaki / Lokasi</label>
                     <div class="input-group">
                         <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
                         <input type="text" name="search" class="form-control" placeholder="Nama UPZ, muzaki, lokasi..." value="{{ request('search') }}">
                     </div>
                 </div>
-                <div class="col-md-3">
+                @include('shared.date-range-inputs', ['colClass' => 'col-lg-2 col-md-4'])
+                <div class="col-lg-2 col-md-4">
                     <label class="form-label small fw-bold text-muted mb-1">Tahun Masehi</label>
                     <select name="tahun" class="form-select" onchange="this.form.submit()">
                         @for($y = date('Y'); $y >= date('Y') - 5; $y--)
-                            <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>Tahun {{ $y }} Masehi</option>
+                            <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>Tahun {{ $y }}</option>
                         @endfor
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-lg-2 col-md-6">
                     <label class="form-label small fw-bold text-muted mb-1">Jenis Sumber</label>
                     <select name="jenis_sumber" class="form-select" onchange="this.form.submit()">
                         <option value="">Semua Sumber</option>
@@ -156,11 +157,11 @@
                         </option>
                     </select>
                 </div>
-                <div class="col-md-2 d-flex gap-1 align-items-end">
+                <div class="col-lg-1 col-md-6 d-flex gap-1 align-items-end">
                     <button type="submit" class="btn btn-baznas w-100 fw-semibold" title="Terapkan Filter">
                         <i class="bi bi-filter me-1"></i> Filter
                     </button>
-                    @if(request()->hasAny(['search', 'jenis_sumber']))
+                    @if(request()->hasAny(['search', 'jenis_sumber', 'tanggal_mulai', 'tanggal_selesai']))
                         <a href="{{ route('bidang1.fitrah.index', ['tahun' => $tahun]) }}" class="btn btn-outline-secondary" title="Reset Filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
@@ -346,6 +347,13 @@
                 </table>
             </div>
         </div>
+        @include('shared.table-summary-bar', [
+            'totalNominal' => $tableSummary['total_nominal'] ?? $totalUang,
+            'jumlahPenerimaan' => $tableSummary['jumlah_penerimaan'] ?? $fitrahs->total(),
+            'extraItems' => [
+                ['label' => 'Total Beras', 'value' => number_format($totalBeras, 1, ',', '.') . ' Kg', 'class' => 'text-warning-emphasis'],
+            ],
+        ])
         @if($fitrahs->hasPages())
             <div class="card-footer bg-white py-3 border-top">
                 {{ $fitrahs->links() }}

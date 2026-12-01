@@ -148,15 +148,15 @@
     <!-- Filter Bar -->
     <div class="card card-custom mb-4">
         <div class="card-body p-3">
-            <form method="GET" action="{{ route('bidang1.opd.index') }}" class="row g-2 align-items-center">
-                <div class="col-md-3">
+            <form method="GET" action="{{ route('bidang1.opd.index') }}" class="row g-2 align-items-end">
+                <div class="col-lg-2 col-md-4">
                     <label class="form-label small fw-bold text-muted mb-1">Cari Data</label>
                     <div class="input-group">
                         <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                         <input type="text" name="search" class="form-control border-start-0" placeholder="Nama pegawai, keterangan..." value="{{ request('search') }}">
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-lg-2 col-md-4">
                     <label class="form-label small fw-bold text-muted mb-1">Instansi / OPD</label>
                     <select name="opd_id" class="form-select">
                         <option value="">Semua Instansi OPD</option>
@@ -165,30 +165,31 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-2">
+                @include('shared.date-range-inputs', ['colClass' => 'col-lg-2 col-md-4'])
+                <div class="col-lg-1 col-md-4">
                     <label class="form-label small fw-bold text-muted mb-1">Bulan</label>
                     <select name="bulan" class="form-select">
-                        <option value="">Semua Bulan</option>
+                        <option value="">Semua</option>
                         @for($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" {{ $bulan == $m ? 'selected' : '' }}>
-                                {{ \Carbon\Carbon::create()->month($m)->isoFormat('MMMM') }}
+                                {{ \Carbon\Carbon::create()->month($m)->isoFormat('MMM') }}
                             </option>
                         @endfor
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted mb-1">Tahun Anggaran</label>
+                <div class="col-lg-1 col-md-4">
+                    <label class="form-label small fw-bold text-muted mb-1">Tahun</label>
                     <select name="tahun" class="form-select">
                         @for($y = date('Y'); $y >= date('Y') - 5; $y--)
-                            <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>Tahun {{ $y }}</option>
+                            <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>{{ $y }}</option>
                         @endfor
                     </select>
                 </div>
-                <div class="col-md-2 d-flex gap-1 align-items-end pt-3 pt-md-0">
+                <div class="col-lg-2 col-md-4 d-flex gap-1 align-items-end pt-3 pt-md-0">
                     <button type="submit" class="btn btn-baznas w-100" title="Terapkan Filter">
                         <i class="bi bi-filter me-1"></i> Terapkan
                     </button>
-                    @if(request()->hasAny(['search', 'opd_id', 'bulan']))
+                    @if(request()->hasAny(['search', 'opd_id', 'bulan', 'tanggal_mulai', 'tanggal_selesai']))
                         <a href="{{ route('bidang1.opd.index', ['tahun' => $tahun]) }}" class="btn btn-light border" title="Reset Filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
@@ -334,6 +335,10 @@
                 </table>
             </div>
         </div>
+        @include('shared.table-summary-bar', [
+            'totalNominal' => $tableSummary['total_nominal'] ?? $grandTotal,
+            'jumlahPenerimaan' => $tableSummary['jumlah_penerimaan'] ?? $potongans->total(),
+        ])
         @if($potongans->hasPages())
             <div class="card-footer bg-white py-3 border-top">
                 {{ $potongans->links() }}

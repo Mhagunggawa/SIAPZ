@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\PenerimaanZakatFitrah;
 use App\Models\Muzaki;
 use App\Support\IndonesianParser;
+use App\Support\TransactionSummaryHelper;
 use App\Support\Xlsx;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,8 @@ class ZakatFitrahController extends Controller
         $tahun = (int) $request->get('tahun', date('Y'));
         $jenisSumber = $request->get('jenis_sumber');
 
-        $query = PenerimaanZakatFitrah::with('creator')->where('tahun_masehi', $tahun);
+        $query = PenerimaanZakatFitrah::with('creator');
+        TransactionSummaryHelper::applyDateFilter($query, $request, 'tanggal', $tahun, null, 'tahun_masehi');
 
         if ($jenisSumber && in_array($jenisSumber, ['perorangan', 'kelurahan', 'opd'])) {
             $query->where('jenis_sumber', $jenisSumber);
@@ -37,11 +39,15 @@ class ZakatFitrahController extends Controller
         }
 
         $totals = (clone $query)->toBase()
-            ->selectRaw('COALESCE(SUM(jumlah_jiwa), 0) as jiwa, COALESCE(SUM(nominal_uang), 0) as uang, COALESCE(SUM(jumlah_beras_kg), 0) as beras')
+            ->selectRaw('COALESCE(SUM(jumlah_jiwa), 0) as jiwa, COALESCE(SUM(nominal_uang), 0) as uang, COALESCE(SUM(jumlah_beras_kg), 0) as beras, COUNT(*) as jumlah_penerimaan')
             ->first();
         $totalJiwa = (int) ($totals->jiwa ?? 0);
         $totalUang = (float) ($totals->uang ?? 0);
         $totalBeras = (float) ($totals->beras ?? 0);
+        $tableSummary = [
+            'total_nominal' => $totalUang,
+            'jumlah_penerimaan' => (int) ($totals->jumlah_penerimaan ?? 0),
+        ];
 
         $fitrahs = $query->latest('tanggal')->paginate(15)->withQueryString();
 
@@ -57,7 +63,8 @@ class ZakatFitrahController extends Controller
         return view('bidang1.fitrah.index', compact(
             'fitrahs', 'tahun', 'jenisSumber',
             'totalJiwa', 'totalUang', 'totalBeras',
-            'countPerorangan', 'countKelurahan', 'countOpd'
+            'countPerorangan', 'countKelurahan', 'countOpd',
+            'tableSummary'
         ));
     }
 

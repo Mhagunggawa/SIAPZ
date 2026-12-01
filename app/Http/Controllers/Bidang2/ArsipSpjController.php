@@ -9,6 +9,7 @@ use App\Models\ArsipLampiranFile;
 use App\Models\ArsipPendayagunaan;
 use App\Models\ArsipPendistribusian;
 use App\Support\Docx\DocxGenerator;
+use App\Support\TransactionSummaryHelper;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
@@ -145,16 +146,18 @@ class ArsipSpjController extends Controller
     public function mustahik(Request $request)
     {
         $rows = collect();
+        $hasDateRange = TransactionSummaryHelper::parseDate($request->query('tanggal_mulai')) !== null
+            || TransactionSummaryHelper::parseDate($request->query('tanggal_selesai')) !== null;
 
         // 1. Ambil data dari Pendayagunaan (Pemberdayaan/Produktif)
         $qDaya = ArsipPendayagunaan::query();
-        if ($request->filled('tahun')) {
+        if (!$hasDateRange && $request->filled('tahun')) {
             $qDaya->where(function($q) use ($request) {
                 $q->whereYear('tanggal_penyerahan', $request->tahun)
                   ->orWhere(fn($sq) => $sq->whereNull('tanggal_penyerahan')->whereYear('tanggal_kegiatan', $request->tahun));
             });
         }
-        if ($request->filled('bulan')) {
+        if (!$hasDateRange && $request->filled('bulan')) {
             $qDaya->where(function($q) use ($request) {
                 $q->whereMonth('tanggal_penyerahan', $request->bulan)
                   ->orWhere(fn($sq) => $sq->whereNull('tanggal_penyerahan')->whereMonth('tanggal_kegiatan', $request->bulan));
@@ -179,13 +182,13 @@ class ArsipSpjController extends Controller
 
         // 2. Ambil data dari Pendistribusian (Darurat/Konsumtif)
         $qDist = ArsipPendistribusian::query();
-        if ($request->filled('tahun')) {
+        if (!$hasDateRange && $request->filled('tahun')) {
             $qDist->where(function($q) use ($request) {
                 $q->whereYear('tanggal_penyaluran', $request->tahun)
                   ->orWhere(fn($sq) => $sq->whereNull('tanggal_penyaluran')->whereYear('tanggal_kegiatan', $request->tahun));
             });
         }
-        if ($request->filled('bulan')) {
+        if (!$hasDateRange && $request->filled('bulan')) {
             $qDist->where(function($q) use ($request) {
                 $q->whereMonth('tanggal_penyaluran', $request->bulan)
                   ->orWhere(fn($sq) => $sq->whereNull('tanggal_penyaluran')->whereMonth('tanggal_kegiatan', $request->bulan));
@@ -209,6 +212,9 @@ class ArsipSpjController extends Controller
         ]));
 
         // Filter untuk data form input
+        if ($hasDateRange) {
+            $rows = $rows->filter(fn ($r) => TransactionSummaryHelper::matchesDateRange($r['date'], $request));
+        }
         if ($request->filled('modul')) $rows = $rows->where('module', $request->modul);
         if ($request->filled('asnaf')) $rows = $rows->where('asnaf', $request->asnaf);
         if ($request->filled('status')) $rows = $rows->where('status', $request->status);
@@ -218,6 +224,10 @@ class ArsipSpjController extends Controller
         }
 
         $sortedRows = $rows->sortByDesc('date')->values();
+        $tableSummary = [
+            'total_nominal' => (float) $sortedRows->sum(fn ($r) => (float) ($r['amount'] ?? 0)),
+            'jumlah_penerimaan' => $sortedRows->count(),
+        ];
         $perPage = 25;
         $currentPage = Paginator::resolveCurrentPage('page');
         $paginatedRows = new LengthAwarePaginator(
@@ -269,8 +279,9 @@ class ArsipSpjController extends Controller
         })->filter(fn($t) => count($t['kolom']) > 0);
 
         return view('bidang2.mustahik.index', [
-            'rows'        => $paginatedRows,
-            'flexiTables' => $flexiTables,
+            'rows'         => $paginatedRows,
+            'flexiTables'  => $flexiTables,
+            'tableSummary' => $tableSummary,
         ]);
     }
 

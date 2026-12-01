@@ -85,11 +85,12 @@
                     <label class="form-label small fw-bold text-muted mb-1">Tahun</label>
                     <input type="number" class="form-control" name="tahun" value="{{ request('tahun', date('Y')) }}">
                 </div>
+                @include('shared.date-range-inputs', ['colClass' => 'col-md-2'])
                 <div class="col-md-1 d-flex gap-1 align-items-end pt-3 pt-md-0">
                     <button class="btn btn-baznas w-100" title="Terapkan Filter">
                         <i class="bi bi-filter"></i>
                     </button>
-                    @if(request()->hasAny(['search', 'jenis', 'subjenis', 'status', 'bulan']))
+                    @if(request()->hasAny(['search', 'jenis', 'subjenis', 'status', 'bulan', 'tanggal_mulai', 'tanggal_selesai']))
                         <a href="{{ route('bidang1.pelaporan-pengumpulan.index') }}" class="btn btn-light border" title="Reset Filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
@@ -193,6 +194,10 @@
                 </table>
             </div>
         </div>
+        @include('shared.table-summary-bar', [
+            'totalNominal' => $tableSummary['total_nominal'] ?? 0,
+            'jumlahPenerimaan' => $tableSummary['jumlah_penerimaan'] ?? 0,
+        ])
     </div>
 </div>
 @endsection

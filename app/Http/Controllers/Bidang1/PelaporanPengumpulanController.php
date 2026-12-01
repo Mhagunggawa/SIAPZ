@@ -9,6 +9,7 @@ use App\Models\PenerimaanOpd;
 use App\Models\PenerimaanPengumpulan;
 use App\Models\PenerimaanZakatFitrah;
 use App\Models\ActivityLog;
+use App\Support\TransactionSummaryHelper;
 use App\Support\Xlsx;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,11 +35,24 @@ class PelaporanPengumpulanController extends Controller
         $year = (int) $request->input('tahun', date('Y'));
         $month = $request->input('bulan');
         $records = collect();
+
+        $qPenerimaan = PenerimaanPengumpulan::query();
+        TransactionSummaryHelper::applyDateFilter($qPenerimaan, $request, 'tanggal_penerimaan', $year, $month);
+
+        $qOpd = PenerimaanOpd::with('opd');
+        TransactionSummaryHelper::applyDateFilter($qOpd, $request, 'tanggal_setor', $year, $month, 'tahun', 'bulan');
+
+        $qFitrah = PenerimaanZakatFitrah::query();
+        TransactionSummaryHelper::applyDateFilter($qFitrah, $request, 'tanggal', $year, $month, 'tahun_masehi');
+
+        $qMuzaki = Muzaki::with('opd');
+        TransactionSummaryHelper::applyDateFilter($qMuzaki, $request, 'created_at', $year, $month);
+
         $queries = [
-            'penerimaan' => PenerimaanPengumpulan::whereYear('tanggal_penerimaan', $year)->when($month, fn ($q) => $q->whereMonth('tanggal_penerimaan', $month))->get()->map(fn ($r) => ['type' => 'penerimaan', 'id' => $r->id, 'date' => $r->tanggal_penerimaan, 'name' => $r->keterangan, 'ref' => $r->nomor_bukti, 'detail' => 'Zakat, infak, dan infak terikat', 'amount' => (float) $r->total_penerimaan, 'file' => $r->file_bukti]),
-            'opd' => PenerimaanOpd::with('opd')->where('tahun', $year)->when($month, fn ($q) => $q->where('bulan', $month))->get()->map(fn ($r) => ['type' => 'opd', 'id' => $r->id, 'date' => $r->tanggal_setor, 'name' => $r->opd?->name ?? 'OPD', 'ref' => sprintf('%02d/%d', $r->bulan, $r->tahun), 'detail' => ($r->nama_pegawai ? $r->nama_pegawai.' - ' : '').'Potongan zakat Rp '.number_format($r->potongan_zakat, 0, ',', '.').' / infak Rp '.number_format($r->potongan_infak, 0, ',', '.'), 'amount' => (float) $r->total_potongan, 'file' => $r->file_bukti]),
-            'fitrah' => PenerimaanZakatFitrah::where('tahun_masehi', $year)->when($month, fn ($q) => $q->whereMonth('tanggal', $month))->get()->map(fn ($r) => ['type' => 'fitrah', 'id' => $r->id, 'date' => $r->tanggal, 'name' => $r->nama_upz_muzaki, 'ref' => $r->tahun_hijriah, 'detail' => number_format($r->jumlah_jiwa).' jiwa • '.number_format($r->jumlah_beras_kg, 1, ',', '.').' kg beras', 'amount' => (float) $r->nominal_uang, 'file' => $r->file_bukti]),
-            'muzaki' => Muzaki::with('opd')->whereYear('created_at', $year)->when($month, fn ($q) => $q->whereMonth('created_at', $month))->get()->map(fn ($r) => ['type' => 'muzaki', 'subtype' => $r->type, 'id' => $r->id, 'date' => $r->created_at, 'name' => $r->name, 'ref' => $r->npwz, 'detail' => ucfirst($r->type).' • '.($r->opd?->name ?? 'Individu'), 'amount' => null, 'file' => null]),
+            'penerimaan' => $qPenerimaan->get()->map(fn ($r) => ['type' => 'penerimaan', 'id' => $r->id, 'date' => $r->tanggal_penerimaan, 'name' => $r->keterangan, 'ref' => $r->nomor_bukti, 'detail' => 'Zakat, infak, dan infak terikat', 'amount' => (float) $r->total_penerimaan, 'file' => $r->file_bukti]),
+            'opd' => $qOpd->get()->map(fn ($r) => ['type' => 'opd', 'id' => $r->id, 'date' => $r->tanggal_setor, 'name' => $r->opd?->name ?? 'OPD', 'ref' => sprintf('%02d/%d', $r->bulan, $r->tahun), 'detail' => ($r->nama_pegawai ? $r->nama_pegawai.' - ' : '').'Potongan zakat Rp '.number_format($r->potongan_zakat, 0, ',', '.').' / infak Rp '.number_format($r->potongan_infak, 0, ',', '.'), 'amount' => (float) $r->total_potongan, 'file' => $r->file_bukti]),
+            'fitrah' => $qFitrah->get()->map(fn ($r) => ['type' => 'fitrah', 'id' => $r->id, 'date' => $r->tanggal, 'name' => $r->nama_upz_muzaki, 'ref' => $r->tahun_hijriah, 'detail' => number_format($r->jumlah_jiwa).' jiwa • '.number_format($r->jumlah_beras_kg, 1, ',', '.').' kg beras', 'amount' => (float) $r->nominal_uang, 'file' => $r->file_bukti]),
+            'muzaki' => $qMuzaki->get()->map(fn ($r) => ['type' => 'muzaki', 'subtype' => $r->type, 'id' => $r->id, 'date' => $r->created_at, 'name' => $r->name, 'ref' => $r->npwz, 'detail' => ucfirst($r->type).' • '.($r->opd?->name ?? 'Individu'), 'amount' => null, 'file' => null]),
         ];
 
         foreach ($queries as $type => $items) {
@@ -68,6 +82,8 @@ class PelaporanPengumpulanController extends Controller
         $request->validate([
             'tahun' => 'nullable|integer|min:2000|max:2100',
             'bulan' => 'nullable|integer|between:1,12',
+            'tanggal_mulai' => 'nullable|date',
+            'tanggal_selesai' => 'nullable|date',
             'jenis' => ['nullable', Rule::in(['penerimaan', 'opd', 'fitrah', 'muzaki'])],
             'subjenis' => ['nullable', Rule::in(['individu', 'opd', 'korporasi'])],
             'status' => ['nullable', Rule::in(['belum_dikonfirmasi', 'dalam_proses', 'terkonfirmasi', 'perlu_perbaikan'])],
@@ -79,7 +95,12 @@ class PelaporanPengumpulanController extends Controller
             Xlsx::write(['Jenis', 'Tanggal', 'Nama', 'Referensi', 'Rincian', 'Nominal', 'Status Konfirmasi'], $rows->map(fn ($r) => [$r['type'], $r['date'], $r['name'], $r['ref'], $r['detail'], $r['amount'], $r['status']])->all(), $path);
             return response()->download($path, 'rekap-pengumpulan.xlsx')->deleteFileAfterSend(true);
         }
-        return view('bidang1.pelaporan-pengumpulan.index', compact('rows'));
+        $tableSummary = [
+            'total_nominal' => (float) $rows->sum(fn ($r) => (float) ($r['amount'] ?? 0)),
+            'jumlah_penerimaan' => $rows->filter(fn ($r) => ($r['type'] ?? '') !== 'muzaki')->count(),
+        ];
+
+        return view('bidang1.pelaporan-pengumpulan.index', compact('rows', 'tableSummary'));
     }
 
     public function create(string $source_type, int $source_id)

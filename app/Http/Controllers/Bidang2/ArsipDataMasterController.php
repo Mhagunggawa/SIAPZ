@@ -8,6 +8,7 @@ use App\Models\ArsipDataMasterBaris;
 use App\Models\ArsipPendistribusian;
 use App\Models\ArsipPendayagunaan;
 use App\Models\ActivityLog;
+use App\Support\TransactionSummaryHelper;
 use App\Support\Xlsx;
 use App\Support\WordTableHelper;
 use Illuminate\Http\Request;
@@ -183,6 +184,10 @@ class ArsipDataMasterController extends Controller
 
             $rows = $query->paginate(20)->withQueryString();
             $totalAnggaran = 0;
+            $tableSummary = [
+                'total_nominal' => 0.0,
+                'jumlah_penerimaan' => $rows->total(),
+            ];
         } else {
             // ==========================================
             // KASUS 2: DATA DARI FORM INPUT (DISTRIBUSI / DAYAGUNA)
@@ -221,17 +226,13 @@ class ArsipDataMasterController extends Controller
                 if ($request->filled('sub_kategori')) {
                     $qDist->where('sub_kategori', $request->sub_kategori);
                 }
-                if ($tahun) {
-                    $qDist->whereYear('tanggal_kegiatan', $tahun);
-                }
-                if ($bulan) {
-                    $qDist->whereMonth('tanggal_kegiatan', $bulan);
-                }
+                TransactionSummaryHelper::applyDateFilter($qDist, $request, 'tanggal_kegiatan', $tahun ? (int) $tahun : null, $bulan);
                 if ($status) {
                     $qDist->where('status_proposal', $status);
                 }
 
-                $totalAnggaran = (float) (clone $qDist)->sum('total_anggaran');
+                $tableSummary = TransactionSummaryHelper::summarizeQuery($qDist, 'total_anggaran');
+                $totalAnggaran = $tableSummary['total_nominal'];
                 $rows = $qDist->orderByDesc('is_pinned')
                     ->orderByDesc('pinned_at')
                     ->latest('tanggal_kegiatan')
@@ -269,17 +270,13 @@ class ArsipDataMasterController extends Controller
                 if ($request->filled('sub_kategori')) {
                     $qDaya->where('sub_kategori', $request->sub_kategori);
                 }
-                if ($tahun) {
-                    $qDaya->whereYear('tanggal_kegiatan', $tahun);
-                }
-                if ($bulan) {
-                    $qDaya->whereMonth('tanggal_kegiatan', $bulan);
-                }
+                TransactionSummaryHelper::applyDateFilter($qDaya, $request, 'tanggal_kegiatan', $tahun ? (int) $tahun : null, $bulan);
                 if ($status) {
                     $qDaya->where('status_proposal', $status);
                 }
 
-                $totalAnggaran = (float) (clone $qDaya)->sum('nominal_bantuan');
+                $tableSummary = TransactionSummaryHelper::summarizeQuery($qDaya, 'nominal_bantuan');
+                $totalAnggaran = $tableSummary['total_nominal'];
                 $rows = $qDaya->latest('tanggal_kegiatan')->paginate(15)->withQueryString();
             }
         }
@@ -293,6 +290,7 @@ class ArsipDataMasterController extends Controller
             'columns',
             'rows',
             'totalAnggaran',
+            'tableSummary',
             'search',
             'tahun',
             'bulan',

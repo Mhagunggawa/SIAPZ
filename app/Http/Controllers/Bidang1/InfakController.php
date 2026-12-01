@@ -9,6 +9,7 @@ use App\Models\PenerimaanPengumpulan;
 use App\Models\Muzaki;
 use App\Models\ActivityLog;
 use App\Support\IndonesianParser;
+use App\Support\TransactionSummaryHelper;
 use App\Support\Xlsx;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,15 +27,12 @@ class InfakController extends Controller
         $bulan = $request->get('bulan');
         $jenis = $request->get('jenis', 'semua'); // 'semua', 'terikat', 'tidak_terikat'
 
-        $query = PenerimaanPengumpulan::whereYear('tanggal_penerimaan', $tahun)
+        $query = PenerimaanPengumpulan::query()
             ->where(function($q) {
                 $q->where('jumlah_infak', '>', 0)
                   ->orWhere('jumlah_infak_terikat', '>', 0);
             });
-
-        if ($bulan) {
-            $query->whereMonth('tanggal_penerimaan', $bulan);
-        }
+        TransactionSummaryHelper::applyDateFilter($query, $request, 'tanggal_penerimaan', $tahun, $bulan);
 
         if ($jenis === 'terikat') {
             $query->where('jumlah_infak_terikat', '>', 0);
@@ -50,13 +48,16 @@ class InfakController extends Controller
             });
         }
 
+        $tableSummary = TransactionSummaryHelper::summarizeQuery(
+            $query,
+            'COALESCE(jumlah_infak, 0) + COALESCE(jumlah_infak_terikat, 0)'
+        );
+
         $infaks = $query->latest('tanggal_penerimaan')->paginate(15)->withQueryString();
 
         // Rekapitulasi Statistik
-        $baseQuery = PenerimaanPengumpulan::whereYear('tanggal_penerimaan', $tahun);
-        if ($bulan) {
-            $baseQuery->whereMonth('tanggal_penerimaan', $bulan);
-        }
+        $baseQuery = PenerimaanPengumpulan::query();
+        TransactionSummaryHelper::applyDateFilter($baseQuery, $request, 'tanggal_penerimaan', $tahun, $bulan);
 
         $stats = $baseQuery->toBase()
             ->selectRaw('COALESCE(SUM(jumlah_infak_terikat), 0) as terikat, COALESCE(SUM(jumlah_infak), 0) as bebas, COALESCE(SUM(CASE WHEN jumlah_infak > 0 OR jumlah_infak_terikat > 0 THEN 1 ELSE 0 END), 0) as transaksi')
@@ -74,7 +75,8 @@ class InfakController extends Controller
             'totalTerikat',
             'totalTidakTerikat',
             'grandTotal',
-            'totalTransaksi'
+            'totalTransaksi',
+            'tableSummary'
         ));
     }
 

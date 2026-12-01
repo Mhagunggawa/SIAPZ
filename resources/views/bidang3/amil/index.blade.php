@@ -65,14 +65,16 @@
     <!-- Filter Bar -->
     <div class="card card-custom border-0 shadow-sm mb-4">
         <div class="card-body p-3">
-            <form method="GET" action="{{ route('bidang3.amil.index') }}" class="row g-2 align-items-center">
-                <div class="col-md-3">
+            <form method="GET" action="{{ route('bidang3.amil.index') }}" class="row g-2 align-items-end">
+                <div class="col-lg-3 col-md-4">
+                    <label class="form-label small fw-bold text-muted mb-1">Cari Transaksi</label>
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
                         <input type="text" name="search" class="form-control" style="min-height: 38px;" placeholder="Cari uraian atau kode RKAT..." value="{{ request('search') }}">
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold text-muted mb-1">Akun Kas / Bank</label>
                     <select name="akun_id" class="form-select form-select-sm" style="min-height: 38px;">
                         <option value="">Semua Akun / Rekening</option>
                         @foreach($akuns as $a)
@@ -80,28 +82,39 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label small fw-bold text-muted mb-1">Jenis Transaksi</label>
+                    <select name="jenis_transaksi" class="form-select form-select-sm" style="min-height: 38px;">
+                        <option value="">Semua Jenis</option>
+                        <option value="debit" @selected(($jenisTransaksi ?? request('jenis_transaksi')) === 'debit')>Penerimaan (Debit)</option>
+                        <option value="kredit" @selected(($jenisTransaksi ?? request('jenis_transaksi')) === 'kredit')>Pengeluaran (Kredit)</option>
+                    </select>
+                </div>
+                @include('shared.date-range-inputs', ['colClass' => 'col-lg-2 col-md-4', 'inputClass' => 'form-control-sm'])
+                <div class="col-lg-1 col-md-4">
+                    <label class="form-label small fw-bold text-muted mb-1">Bulan</label>
                     <select name="bulan" class="form-select form-select-sm" style="min-height: 38px;">
-                        <option value="">Semua Bulan</option>
+                        <option value="">Semua</option>
                         @for($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" {{ $bulan == $m ? 'selected' : '' }}>
-                                {{ \Carbon\Carbon::create()->month($m)->isoFormat('MMMM') }}
+                                {{ \Carbon\Carbon::create()->month($m)->isoFormat('MMM') }}
                             </option>
                         @endfor
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-lg-1 col-md-4">
+                    <label class="form-label small fw-bold text-muted mb-1">Tahun</label>
                     <select name="tahun" class="form-select form-select-sm" style="min-height: 38px;">
                         @for($y = date('Y') + 1; $y >= 2022; $y--)
-                            <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>Tahun {{ $y }}</option>
+                            <option value="{{ $y }}" {{ $tahun == $y ? 'selected' : '' }}>{{ $y }}</option>
                         @endfor
                     </select>
                 </div>
-                <div class="col-md-2 d-flex gap-1">
+                <div class="col-lg-1 col-md-12 d-flex gap-1">
                     <button type="submit" class="btn btn-sm btn-baznas w-100" style="min-height: 38px;">
                         <i class="bi bi-filter me-1"></i> Filter
                     </button>
-                    @if(request()->hasAny(['search', 'akun_id', 'bulan']))
+                    @if(request()->hasAny(['search', 'akun_id', 'jenis_transaksi', 'bulan', 'tanggal_mulai', 'tanggal_selesai']))
                         <a href="{{ route('bidang3.amil.index', ['tahun' => $tahun]) }}" class="btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-center" style="min-height: 38px;" title="Reset Filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
@@ -214,15 +227,23 @@
                     </tbody>
                     <tfoot class="table-light fw-bold" style="background-color: var(--baznas-green-light);">
                         <tr>
-                            <td colspan="4" class="ps-4 text-dark">TOTAL MUTASI PERIODE INI</td>
+                            <td colspan="5" class="ps-4 text-dark">TOTAL MUTASI PERIODE INI</td>
                             <td class="text-end text-success">Rp {{ number_format($totalDebit, 0, ',', '.') }}</td>
                             <td class="text-end text-danger">Rp {{ number_format($totalKredit, 0, ',', '.') }}</td>
-                            <td colspan="2" class="pe-4"></td>
+                            <td colspan="{{ Auth::user()->canEditBidang('3') ? 2 : 1 }}" class="pe-4"></td>
                         </tr>
                     </tfoot>
                 </table>
             </div>
         </div>
+        @include('shared.table-summary-bar', [
+            'totalNominal' => $tableSummary['total_nominal'] ?? ($totalDebit + $totalKredit),
+            'jumlahPenerimaan' => $tableSummary['jumlah_penerimaan'] ?? 0,
+            'extraItems' => [
+                ['label' => 'Penerimaan (Debit)', 'value' => \App\Support\TransactionSummaryHelper::formatRupiah($totalDebit), 'class' => 'text-success font-monospace'],
+                ['label' => 'Pengeluaran (Kredit)', 'value' => \App\Support\TransactionSummaryHelper::formatRupiah($totalKredit), 'class' => 'text-danger font-monospace'],
+            ],
+        ])
         @if($transaksis->hasPages())
             <div class="card-footer bg-white py-2">
                 {{ $transaksis->links() }}

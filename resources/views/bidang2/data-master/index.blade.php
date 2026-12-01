@@ -307,6 +307,7 @@
                             @endfor
                         </select>
                     </div>
+                    @include('shared.date-range-inputs', ['colClass' => 'col-md-2'])
                 @else
                     {{-- Filter Dinamis untuk Kolom Pertama Tabel Impor --}}
                     @if(count($columns) > 0 && count($columns) <= 6)
@@ -626,6 +627,13 @@
             </div>
             @endif
         </div>
+
+        @if(!$activeCustomTable)
+            @include('shared.table-summary-bar', [
+                'totalNominal' => $tableSummary['total_nominal'] ?? $totalAnggaran,
+                'jumlahPenerimaan' => $tableSummary['jumlah_penerimaan'] ?? $rows->total(),
+            ])
+        @endif
 
         @if($rows->hasPages())
         <div class="card-footer bg-white border-top py-3 px-4">

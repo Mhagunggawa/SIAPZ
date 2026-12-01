@@ -11,6 +11,7 @@ use App\Models\ArsipPendistribusian;
 use App\Models\ArsipPendayagunaan;
 use App\Models\ArsipDataMaster;
 use App\Models\ActivityLog;
+use App\Support\TransactionSummaryHelper;
 
 class InfakTerikatController extends Controller
 {
@@ -18,14 +19,12 @@ class InfakTerikatController extends Controller
     {
         $tahun = (int) $request->get('tahun', date('Y'));
         $bulan = $request->get('bulan');
+        $hasDateRange = TransactionSummaryHelper::parseDate($request->query('tanggal_mulai')) !== null
+            || TransactionSummaryHelper::parseDate($request->query('tanggal_selesai')) !== null;
 
         // 1. Penerimaan Infak Terikat dari Bidang 1
-        $queryMasuk = PenerimaanPengumpulan::whereYear('tanggal_penerimaan', $tahun)
-            ->where('jumlah_infak_terikat', '>', 0);
-
-        if ($bulan) {
-            $queryMasuk->whereMonth('tanggal_penerimaan', $bulan);
-        }
+        $queryMasuk = PenerimaanPengumpulan::where('jumlah_infak_terikat', '>', 0);
+        TransactionSummaryHelper::applyDateFilter($queryMasuk, $request, 'tanggal_penerimaan', $tahun, $bulan);
 
         $peruntukanOptions = (clone $queryMasuk)->pluck('keterangan')
             ->filter()
@@ -45,20 +44,33 @@ class InfakTerikatController extends Controller
             });
         }
 
-        $totalMasuk = (float) (clone $queryMasuk)->sum('jumlah_infak_terikat');
+        $summaryMasuk = TransactionSummaryHelper::summarizeQuery($queryMasuk, 'jumlah_infak_terikat');
+        $totalMasuk = $summaryMasuk['total_nominal'];
         $mutasiMasuk = $queryMasuk->latest('tanggal_penerimaan')->paginate(15, ['*'], 'page_masuk')->withQueryString();
 
         // 2. Penyaluran Dana Terikat dari Bidang 2 (Pendistribusian + Pendayagunaan, selaras dengan AsnafController)
-        $queryDist = ArsipPendistribusian::forBidang3($tahun, $bulan)
-            ->where(function ($q) {
-                $q->where('sumber_dana', 'like', '%terikat%')
-                  ->orWhere('keterangan', 'like', '%terikat%')
-                  ->orWhere('nama_kegiatan', 'like', '%terikat%');
-            });
+        $queryDist = $hasDateRange
+            ? ArsipPendistribusian::query()
+                ->where(function ($q) {
+                    $q->where('status_proposal', 'selesai')
+                      ->orWhere('sub_kategori', 'rlhb')
+                      ->orWhereRaw('LOWER(nama_kegiatan) LIKE ?', ['%rlhb%'])
+                      ->orWhereRaw("LOWER(COALESCE(nama_bencana, '')) LIKE ?", ['%rlhb%'])
+                      ->orWhereRaw('LOWER(nama_kegiatan) LIKE ?', ['%rumah layak huni%']);
+                })
+            : ArsipPendistribusian::forBidang3($tahun, $bulan);
+
+        $queryDist->where(function ($q) {
+            $q->where('sumber_dana', 'like', '%terikat%')
+              ->orWhere('keterangan', 'like', '%terikat%')
+              ->orWhere('nama_kegiatan', 'like', '%terikat%');
+        });
 
         $queryDaya = ArsipPendayagunaan::where('status_proposal', 'selesai')
-            ->whereYear('tanggal_penyerahan', $tahun)
-            ->when($bulan, fn ($q) => $q->whereMonth('tanggal_penyerahan', $bulan))
+            ->when(!$hasDateRange, function ($q) use ($tahun, $bulan) {
+                $q->whereYear('tanggal_penyerahan', $tahun)
+                  ->when($bulan, fn ($sq) => $sq->whereMonth('tanggal_penyerahan', $bulan));
+            })
             ->where(function ($q) {
                 $q->where('catatan', 'like', '%terikat%')
                   ->orWhere('nama_program', 'like', '%terikat%');
@@ -103,10 +115,16 @@ class InfakTerikatController extends Controller
         ]);
 
         $keluarAll = $distItems->concat($dayaItems)
+            ->when($hasDateRange, fn ($col) => $col->filter(fn ($item) => TransactionSummaryHelper::matchesDateRange($item->tanggal_penyaluran, $request)))
             ->sortByDesc(fn ($item) => ($item->tanggal_penyaluran?->format('Y-m-d') ?? '0000-00-00') . '-' . str_pad((string) $item->id, 10, '0', STR_PAD_LEFT))
             ->values();
 
         $totalKeluar = (float) $keluarAll->sum('total_anggaran');
+        $summaryKeluar = [
+            'total_nominal' => $totalKeluar,
+            'jumlah_penerimaan' => 0,
+            'jumlah_transaksi' => $keluarAll->count(),
+        ];
         $perPage = 15;
         $currentPage = Paginator::resolveCurrentPage('page_keluar');
         $mutasiKeluar = new LengthAwarePaginator(
@@ -132,8 +150,10 @@ class InfakTerikatController extends Controller
             'peruntukanOptions',
             'mutasiMasuk',
             'totalMasuk',
+            'summaryMasuk',
             'mutasiKeluar',
             'totalKeluar',
+            'summaryKeluar',
             'saldoTerikat',
             'flexiTables'
         ));

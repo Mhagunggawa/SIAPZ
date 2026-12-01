@@ -120,16 +120,18 @@
                     <span class="badge bg-success-subtle text-success border">Total Masuk: Rp {{ number_format($totalMasuk, 0, ',', '.') }}</span>
                 </div>
                 <div class="card-body bg-light border-bottom py-2 px-3">
-                    <form method="GET" action="{{ route('bidang3.infak-terikat.index') }}" class="row g-2 align-items-center">
+                    <form method="GET" action="{{ route('bidang3.infak-terikat.index') }}" class="row g-2 align-items-end">
                         <input type="hidden" name="tahun" value="{{ $tahun }}">
                         <input type="hidden" name="bulan" value="{{ $bulan }}">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted mb-1">Cari</label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                                 <input type="text" name="search" class="form-control" placeholder="Cari no. bukti atau keterangan..." value="{{ request('search') }}">
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted mb-1">Peruntukan</label>
                             <select name="peruntukan" class="form-select form-select-sm">
                                 <option value="">Semua Peruntukan Khusus</option>
                                 @foreach($peruntukanOptions as $opt)
@@ -137,6 +139,7 @@
                                 @endforeach
                             </select>
                         </div>
+                        @include('shared.date-range-inputs', ['colClass' => 'col-md-2', 'inputClass' => 'form-control-sm'])
                         <div class="col-auto d-flex gap-1">
                             <button type="submit" class="btn btn-sm btn-baznas">
                                 <i class="bi bi-funnel me-1"></i> Filter
@@ -203,6 +206,10 @@
                         </table>
                     </div>
                 </div>
+                @include('shared.table-summary-bar', [
+                    'totalNominal' => $summaryMasuk['total_nominal'] ?? $totalMasuk,
+                    'jumlahPenerimaan' => $summaryMasuk['jumlah_penerimaan'] ?? $mutasiMasuk->total(),
+                ])
                 @if($mutasiMasuk->hasPages())
                     <div class="card-footer bg-white py-2">
                         {{ $mutasiMasuk->links() }}
@@ -221,15 +228,17 @@
                     <span class="badge bg-warning-subtle text-warning border">Total Penyaluran: Rp {{ number_format($totalKeluar, 0, ',', '.') }}</span>
                 </div>
                 <div class="card-body bg-light border-bottom py-2 px-3">
-                    <form method="GET" action="{{ route('bidang3.infak-terikat.index') }}" class="row g-2 align-items-center">
+                    <form method="GET" action="{{ route('bidang3.infak-terikat.index') }}" class="row g-2 align-items-end">
                         <input type="hidden" name="tahun" value="{{ $tahun }}">
                         <input type="hidden" name="bulan" value="{{ $bulan }}">
-                        <div class="col-md-5">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted mb-1">Cari Penyaluran</label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                                 <input type="text" name="search_keluar" class="form-control" placeholder="Cari no. arsip, nama kegiatan, penerima..." value="{{ request('search_keluar') }}">
                             </div>
                         </div>
+                        @include('shared.date-range-inputs', ['colClass' => 'col-md-2', 'inputClass' => 'form-control-sm'])
                         <div class="col-auto d-flex gap-1">
                             <button type="submit" class="btn btn-sm btn-baznas">
                                 <i class="bi bi-funnel me-1"></i> Filter
@@ -295,6 +304,13 @@
                         </table>
                     </div>
                 </div>
+                @include('shared.table-summary-bar', [
+                    'totalNominal' => $summaryKeluar['total_nominal'] ?? $totalKeluar,
+                    'jumlahPenerimaan' => $summaryKeluar['jumlah_penerimaan'] ?? 0,
+                    'extraItems' => [
+                        ['label' => 'Jumlah Penyaluran', 'value' => number_format($summaryKeluar['jumlah_transaksi'] ?? $mutasiKeluar->total(), 0, ',', '.') . ' Penyaluran', 'class' => 'text-warning-emphasis'],
+                    ],
+                ])
                 @if($mutasiKeluar->hasPages())
                     <div class="card-footer bg-white py-2">
                         {{ $mutasiKeluar->links() }}
