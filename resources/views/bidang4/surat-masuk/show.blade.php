@@ -69,6 +69,10 @@
                         </div>
                     </div>
                     <div class="mb-3">
+                        <small class="text-muted d-block fw-semibold mb-1">Status Keterlambatan</small>
+                        @include('bidang4.surat-masuk._indikator-badge', ['suratMasuk' => $surat_masuk, 'align' => 'start'])
+                    </div>
+                    <div class="mb-3">
                         <small class="text-muted d-block fw-semibold">Kategori Surat</small>
                         <span class="badge-info-custom">{{ $surat_masuk->kategori_surat ?? 'Umum' }}</span>
                     </div>

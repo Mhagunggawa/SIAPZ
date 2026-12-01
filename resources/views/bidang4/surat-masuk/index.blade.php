@@ -123,6 +123,7 @@
                             </th>
                             <th class="text-center py-3 text-white text-nowrap" style="width: 72px;">Pin</th>
                             <th class="ps-2 py-3 text-white">No. Surat & Tanggal</th>
+                            <th class="text-center py-3 text-white text-nowrap">Status Keterlambatan</th>
                             <th class="py-3 text-white">Pengirim / Asal Instansi</th>
                             <th class="py-3 text-white">Perihal Surat</th>
                             <th class="py-3 text-white">Kategori</th>
@@ -176,6 +177,9 @@
                                     <small class="text-muted d-block">
                                         <i class="bi bi-box-arrow-in-right me-1 text-success"></i>Diterima: {{ \Carbon\Carbon::parse($sm->tanggal_diterima)->isoFormat('D MMM Y') }}
                                     </small>
+                                </td>
+                                <td class="text-center py-3">
+                                    @include('bidang4.surat-masuk._indikator-badge', ['suratMasuk' => $sm, 'align' => 'center'])
                                 </td>
                                 <td class="py-3">
                                     <div class="fw-bold text-dark">{{ $sm->pengirim }}</div>
@@ -236,7 +240,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="text-center py-5 text-muted">
+                                <td colspan="10" class="text-center py-5 text-muted">
                                     <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
                                     Belum ada arsip surat masuk yang sesuai dengan filter pencarian.
                                 </td>
