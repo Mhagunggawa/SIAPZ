@@ -121,6 +121,7 @@
                             <th class="text-center py-3 text-white" style="width: 40px;">
                                 <input type="checkbox" class="form-check-input check-all" title="Pilih Semua">
                             </th>
+                            <th class="text-center py-3 text-white text-nowrap" style="width: 72px;">Pin</th>
                             <th class="ps-2 py-3 text-white">No. Surat & Tanggal</th>
                             <th class="py-3 text-white">Pengirim / Asal Instansi</th>
                             <th class="py-3 text-white">Perihal Surat</th>
@@ -132,12 +133,43 @@
                     </thead>
                     <tbody>
                         @forelse($suratMasukList as $sm)
-                            <tr>
+                            <tr @if($sm->is_pinned) style="background-color: #FEFCE8 !important; border-left: 4px solid #F59E0B;" @endif>
                                 <td class="text-center py-3">
                                     <input type="checkbox" class="form-check-input check-item" value="{{ $sm->id }}">
                                 </td>
+                                <td class="text-center py-3">
+                                    @if(Auth::user()->canEditBidang('4'))
+                                        <form action="{{ route('bidang4.surat-masuk.toggle-pin', $sm->id) }}" method="POST" class="d-inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                    class="btn btn-sm rounded-circle p-0 d-inline-flex align-items-center justify-content-center {{ $sm->is_pinned ? 'btn-warning text-dark shadow-sm' : 'btn-light border text-muted' }}"
+                                                    style="width: 34px; height: 34px; {{ $sm->is_pinned ? 'box-shadow: 0 0 10px rgba(245, 158, 11, 0.65) !important; border: 1.5px solid #D97706;' : '' }}"
+                                                    title="{{ $sm->is_pinned ? 'Lepas Pin Surat (Sedang Dipin di Atas)' : 'Pin Surat Ini ke Paling Atas' }}">
+                                                <i class="bi {{ $sm->is_pinned ? 'bi-pin-angle-fill' : 'bi-pin-angle' }} fs-6"></i>
+                                            </button>
+                                        </form>
+                                    @else
+                                        @if($sm->is_pinned)
+                                            <span class="badge rounded-circle bg-warning text-dark p-2 shadow-sm"
+                                                  style="box-shadow: 0 0 10px rgba(245, 158, 11, 0.65) !important;"
+                                                  title="Surat Dipin di Paling Atas">
+                                                <i class="bi bi-pin-angle-fill fs-6"></i>
+                                            </span>
+                                        @else
+                                            <span class="text-muted"><i class="bi bi-pin-angle"></i></span>
+                                        @endif
+                                    @endif
+                                </td>
                                 <td class="ps-2 py-3">
-                                    <div class="fw-bold font-monospace text-dark">{{ $sm->nomor_surat }}</div>
+                                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                        <div class="fw-bold font-monospace text-dark">{{ $sm->nomor_surat }}</div>
+                                        @if($sm->is_pinned)
+                                            <span class="badge bg-warning text-dark border border-warning-subtle" style="font-size: 0.68rem;">
+                                                <i class="bi bi-pin-angle-fill me-0.5"></i>DIPIN
+                                            </span>
+                                        @endif
+                                    </div>
                                     <small class="text-muted d-block mt-1">
                                         <i class="bi bi-calendar3 me-1"></i>Surat: {{ \Carbon\Carbon::parse($sm->tanggal_surat)->isoFormat('D MMM Y') }}
                                     </small>
@@ -204,7 +236,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="text-center py-5 text-muted">
+                                <td colspan="9" class="text-center py-5 text-muted">
                                     <i class="bi bi-inbox fs-2 d-block mb-2 text-muted"></i>
                                     Belum ada arsip surat masuk yang sesuai dengan filter pencarian.
                                 </td>

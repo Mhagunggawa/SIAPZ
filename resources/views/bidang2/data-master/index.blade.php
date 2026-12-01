@@ -404,7 +404,7 @@
                     </thead>
                     <tbody>
                         @forelse($rows as $i => $item)
-                        <tr>
+                        <tr @if(!$activeCustomTable && $isPendistribusian && ($item->is_pinned ?? false)) style="background-color: #FEFCE8 !important; border-left: 4px solid #F59E0B;" @endif>
                             <td class="ps-3 py-3 text-center text-muted small">{{ $rows->firstItem() + $i }}</td>
 
                             {{-- ISI KOLOM DINAMIS --}}
@@ -446,7 +446,38 @@
                             @else
                                 {{-- Rendering data Form Input Distribusi / Dayaguna --}}
                                 @if($isPendistribusian)
-                                    <td class="py-3 fw-bold text-dark font-monospace text-nowrap">{{ $item->nomor_arsip }}</td>
+                                    <td class="py-3 text-center text-nowrap">
+                                        @if($canManage)
+                                            <form action="{{ route('bidang2.pendistribusian.toggle-pin', $item) }}" method="POST" class="d-inline">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit"
+                                                        class="btn btn-sm rounded-circle p-0 d-inline-flex align-items-center justify-content-center {{ $item->is_pinned ? 'btn-warning text-dark shadow-sm' : 'btn-light border text-muted' }}"
+                                                        style="width: 34px; height: 34px; {{ $item->is_pinned ? 'box-shadow: 0 0 10px rgba(245, 158, 11, 0.65) !important; border: 1.5px solid #D97706;' : '' }}"
+                                                        title="{{ $item->is_pinned ? 'Lepas Pin Data (Sedang Dipin di Atas)' : 'Pin Data Ini ke Paling Atas' }}">
+                                                    <i class="bi {{ $item->is_pinned ? 'bi-pin-angle-fill' : 'bi-pin-angle' }} fs-6"></i>
+                                                </button>
+                                            </form>
+                                        @else
+                                            @if($item->is_pinned)
+                                                <span class="badge rounded-circle bg-warning text-dark p-2 shadow-sm"
+                                                      style="box-shadow: 0 0 10px rgba(245, 158, 11, 0.65) !important;"
+                                                      title="Data Dipin di Paling Atas">
+                                                    <i class="bi bi-pin-angle-fill fs-6"></i>
+                                                </span>
+                                            @else
+                                                <span class="text-muted"><i class="bi bi-pin-angle"></i></span>
+                                            @endif
+                                        @endif
+                                    </td>
+                                    <td class="py-3 fw-bold text-dark font-monospace text-nowrap">
+                                        {{ $item->nomor_arsip }}
+                                        @if($item->is_pinned)
+                                            <span class="badge bg-warning text-dark border border-warning-subtle ms-1" style="font-size: 0.65rem;">
+                                                <i class="bi bi-pin-angle-fill me-0.5"></i>DIPIN
+                                            </span>
+                                        @endif
+                                    </td>
                                     <td class="py-3 text-nowrap">
                                         @if($item->sub_kategori === 'kemanusiaan_bencana')
                                             <span class="badge bg-danger px-2 py-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Bantuan Bencana</span>
@@ -473,6 +504,21 @@
                                         <span class="badge bg-{{ $item->status_proposal === 'selesai' ? 'success' : 'warning text-dark' }} px-2 py-1">
                                             {{ strtoupper($item->status_proposal) }}
                                         </span>
+                                    </td>
+                                    <td class="py-3 text-nowrap">
+                                        @php $kb = $item->kelengkapanBerkas(); @endphp
+                                        @if($kb['complete'])
+                                            <span class="badge px-2.5 py-1 fw-bold" style="background-color: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7;" title="Semua dokumentasi yang dibutuhkan telah diunggah">
+                                                <i class="bi bi-check-circle-fill me-1"></i>{{ $kb['label'] }}
+                                            </span>
+                                        @else
+                                            <span class="badge px-2.5 py-1 fw-bold" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FCD34D;" title="Kurang: {{ implode(', ', $kb['missing']) }}">
+                                                <i class="bi bi-exclamation-circle-fill me-1"></i>{{ $kb['label'] }}
+                                            </span>
+                                            <div class="small text-muted mt-0.5" style="font-size: 0.72rem;">
+                                                Kurang: {{ implode(', ', $kb['missing']) }}
+                                            </div>
+                                        @endif
                                     </td>
                                     <td class="py-3 fw-semibold text-dark text-nowrap">{{ $item->nama_kegiatan }}</td>
                                     <td class="py-3 text-nowrap"><span class="badge bg-light text-dark border">{{ ucfirst($item->program_rkat) }}</span></td>
@@ -520,6 +566,21 @@
                                         <span class="badge bg-{{ $item->status_proposal === 'selesai' ? 'success' : 'warning text-dark' }} px-2 py-1">
                                             {{ strtoupper($item->status_proposal) }}
                                         </span>
+                                    </td>
+                                    <td class="py-3 text-nowrap">
+                                        @php $kb = $item->kelengkapanBerkas(); @endphp
+                                        @if($kb['complete'])
+                                            <span class="badge px-2.5 py-1 fw-bold" style="background-color: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7;" title="Semua dokumentasi yang dibutuhkan telah diunggah">
+                                                <i class="bi bi-check-circle-fill me-1"></i>{{ $kb['label'] }}
+                                            </span>
+                                        @else
+                                            <span class="badge px-2.5 py-1 fw-bold" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FCD34D;" title="Kurang: {{ implode(', ', $kb['missing']) }}">
+                                                <i class="bi bi-exclamation-circle-fill me-1"></i>{{ $kb['label'] }}
+                                            </span>
+                                            <div class="small text-muted mt-0.5" style="font-size: 0.72rem;">
+                                                Kurang: {{ implode(', ', $kb['missing']) }}
+                                            </div>
+                                        @endif
                                     </td>
                                     <td class="py-3 fw-semibold text-dark text-nowrap">{{ $item->nama_program }}</td>
                                     <td class="py-3 text-nowrap"><span class="badge bg-light text-dark border">{{ ucfirst($item->program_rkat) }}</span></td>

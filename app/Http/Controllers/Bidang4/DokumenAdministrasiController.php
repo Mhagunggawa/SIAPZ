@@ -160,13 +160,11 @@ class DokumenAdministrasiController extends Controller
         $judul = $dokumen->judul_dokumen;
         $id = $dokumen->id;
 
-        ArsipFileController::delete($dokumen->file_dokumen);
-
         $dokumen->delete();
 
-        ActivityLog::record('delete', 'bidang_4', (string) $id, "Menghapus arsip dokumen {$judul}");
+        ActivityLog::record('delete', 'bidang_4', (string) $id, "Memindahkan arsip dokumen {$judul} ke Kotak Sampah");
 
-        return redirect()->route('bidang4.dokumen.index')->with('success', "Dokumen {$judul} berhasil dihapus.");
+        return redirect()->route('bidang4.dokumen.index')->with('success', "Dokumen {$judul} dipindahkan ke Kotak Sampah (Recycle Bin).");
     }
 
     public function show(ArsipDokumenAdministrasi $dokumen)

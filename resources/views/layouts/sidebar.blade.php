@@ -350,6 +350,19 @@
                 <i class="bi bi-file-earmark-text-fill"></i>
                 <span>Dokumen SK & SOP</span>
             </a>
+            @php
+                $b4TrashCount = \App\Models\ArsipSuratMasuk::onlyTrashed()->count()
+                    + \App\Models\ArsipSuratKeluar::onlyTrashed()->count()
+                    + \App\Models\ArsipDisposisi::onlyTrashed()->count()
+                    + \App\Models\ArsipDokumenAdministrasi::onlyTrashed()->count();
+            @endphp
+            <a href="{{ route('bidang4.recycle-bin.index') }}" class="nav-link {{ request()->routeIs('bidang4.recycle-bin.*') ? 'active' : '' }}">
+                <i class="bi bi-trash3-fill"></i>
+                <span class="flex-grow-1">Kotak Sampah</span>
+                @if($b4TrashCount > 0)
+                    <span class="badge bg-warning text-dark rounded-pill" style="font-size: 0.72rem;">{{ $b4TrashCount }}</span>
+                @endif
+            </a>
         @endif
 
         {{-- ========================================================

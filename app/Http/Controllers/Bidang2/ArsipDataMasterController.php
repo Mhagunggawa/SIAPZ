@@ -191,10 +191,12 @@ class ArsipDataMasterController extends Controller
             if ($modul === 'pendistribusian') {
                 $tableTitle = 'Data Form Input Distribusi';
                 $columns = [
+                    'pin' => 'Pin',
                     'nomor_arsip' => 'No. Arsip',
                     'sub_kategori' => 'Jenis Bantuan',
                     'tanggal_kegiatan' => 'Tanggal Kegiatan',
                     'status_proposal' => 'Status',
+                    'kelengkapan_berkas' => 'Kelengkapan Berkas',
                     'nama_kegiatan' => 'Nama Kegiatan',
                     'program_rkat' => 'Program RKAT',
                     'asnaf' => 'Golongan Asnaf',
@@ -204,7 +206,7 @@ class ArsipDataMasterController extends Controller
                     'total_anggaran' => 'Total Anggaran',
                 ];
 
-                $qDist = ArsipPendistribusian::query();
+                $qDist = ArsipPendistribusian::with('lampiranFiles');
 
                 if ($search) {
                     $qDist->where(function ($q) use ($search) {
@@ -230,7 +232,12 @@ class ArsipDataMasterController extends Controller
                 }
 
                 $totalAnggaran = (float) (clone $qDist)->sum('total_anggaran');
-                $rows = $qDist->latest('tanggal_kegiatan')->paginate(15)->withQueryString();
+                $rows = $qDist->orderByDesc('is_pinned')
+                    ->orderByDesc('pinned_at')
+                    ->latest('tanggal_kegiatan')
+                    ->latest('id')
+                    ->paginate(15)
+                    ->withQueryString();
             } else {
                 $tableTitle = 'Data Form Input Dayaguna';
                 $columns = [
@@ -238,6 +245,7 @@ class ArsipDataMasterController extends Controller
                     'sub_kategori' => 'Kategori Dayaguna',
                     'tanggal_kegiatan' => 'Tanggal Kegiatan',
                     'status_proposal' => 'Status',
+                    'kelengkapan_berkas' => 'Kelengkapan Berkas',
                     'nama_program' => 'Nama Program',
                     'program_rkat' => 'Program RKAT',
                     'asnaf' => 'Golongan Asnaf',
@@ -247,7 +255,7 @@ class ArsipDataMasterController extends Controller
                     'nominal_bantuan' => 'Nominal Bantuan',
                 ];
 
-                $qDaya = ArsipPendayagunaan::query();
+                $qDaya = ArsipPendayagunaan::with('lampiranFiles');
 
                 if ($search) {
                     $qDaya->where(function ($q) use ($search) {

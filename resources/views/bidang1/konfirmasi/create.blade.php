@@ -12,7 +12,7 @@
                     <h5 class="fw-bold mb-1" style="color: #164D3A;">Formulir Konfirmasi Bukti Setor / Kuitansi</h5>
                     <p class="text-muted small mb-0">Catat bukti pengiriman kuitansi kepada muzaki beserta status penyampaiannya.</p>
                 </div>
-                <a href="{{ route('bidang1.konfirmasi.index') }}" class="btn btn-sm btn-outline-secondary">
+                <a href="{{ !empty($redirectTo) ? $redirectTo : ($selectedMuzakiId ? route('bidang1.muzaki.show', $selectedMuzakiId) : route('bidang1.muzaki.index')) }}" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-arrow-left me-1"></i>Kembali
                 </a>
             </div>
@@ -29,6 +29,7 @@
 
             <form action="{{ route('bidang1.konfirmasi.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
+                <input type="hidden" name="redirect_to" value="{{ old('redirect_to', $redirectTo ?? '') }}">
                 <div class="row g-3">
                     <div class="col-md-12">
                         <label class="form-label small fw-semibold">Pilih Muzaki Penerima Kuitansi <span class="text-danger">*</span></label>
@@ -98,7 +99,7 @@
                 </div>
 
                 <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
-                    <a href="{{ route('bidang1.konfirmasi.index') }}" class="btn btn-light border">Batal</a>
+                    <a href="{{ !empty($redirectTo) ? $redirectTo : ($selectedMuzakiId ? route('bidang1.muzaki.show', $selectedMuzakiId) : route('bidang1.muzaki.index')) }}" class="btn btn-light border">Batal</a>
                     <button type="submit" class="btn btn-baznas">Simpan Catatan Konfirmasi</button>
                 </div>
             </form>

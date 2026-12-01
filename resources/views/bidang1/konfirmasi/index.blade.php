@@ -102,6 +102,7 @@
                             <th class="py-3 text-white">Status</th>
                             <th class="py-3 text-white">Catatan Tindak Lanjut</th>
                             <th class="text-center py-3 text-white">Berkas Kuitansi</th>
+                            <th class="text-center py-3 text-white">WhatsApp</th>
                             <th class="text-center pe-3 py-3 text-white" style="width: 100px;">Aksi</th>
                         </tr>
                     </thead>
@@ -141,6 +142,22 @@
                                         <span class="text-muted small">-</span>
                                     @endif
                                 </td>
+                                <td class="text-center py-3">
+                                    @php
+                                        $waNominal = number_format((float) ($row->penerimaan?->total_penerimaan ?? $row->muzaki?->nominal_terakhir ?? 0), 0, ',', '.');
+                                        $waTanggal = $row->tanggal_konfirmasi ? $row->tanggal_konfirmasi->format('d/m/Y') : '-';
+                                    @endphp
+                                    <button type="button"
+                                            class="btn btn-sm btn-success px-2.5 py-1 fw-semibold d-inline-flex align-items-center gap-1 btn-kirim-wa-muzaki"
+                                            data-nama="{{ $row->muzaki?->name ?? 'Muzaki' }}"
+                                            data-phone="{{ $row->muzaki?->phone ?? '' }}"
+                                            data-nominal="{{ $waNominal }}"
+                                            data-tanggal="{{ $waTanggal }}"
+                                            data-nomor="{{ $row->nomor_bukti }}"
+                                            title="Kirim pesan konfirmasi via WhatsApp">
+                                        <i class="bi bi-whatsapp"></i> Kirim WA
+                                    </button>
+                                </td>
                                 <td class="text-center pe-3 py-3">
                                     @if(auth()->user()->canEditBidang('1'))
                                         <div class="btn-group btn-group-sm">
@@ -162,7 +179,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="text-center py-5 text-muted">
+                                <td colspan="11" class="text-center py-5 text-muted">
                                     <i class="bi bi-send-x fs-2 d-block mb-2 text-muted"></i>
                                     Belum ada riwayat konfirmasi kuitansi pada filter ini.
                                 </td>
@@ -179,4 +196,6 @@
         @endif
     </div>
 </div>
+
+@include('bidang1.shared.whatsapp-modal')
 @endsection

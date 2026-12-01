@@ -382,6 +382,7 @@
                                                                 <th class="py-2" style="width: 110px;">Status</th>
                                                                 <th class="py-2">Catatan</th>
                                                                 <th class="text-center py-2" style="width: 70px;">Berkas</th>
+                                                                <th class="text-center py-2" style="width: 95px;">WhatsApp</th>
                                                                 @if(auth()->user()->canEditBidang('1'))
                                                                     <th class="text-center py-2 pe-2" style="width: 80px;">Aksi</th>
                                                                 @endif
@@ -409,6 +410,22 @@
                                                                         @else
                                                                             <span class="text-muted small">—</span>
                                                                         @endif
+                                                                    </td>
+                                                                    <td class="text-center py-2">
+                                                                        @php
+                                                                            $waNominal = number_format((float) ($item->total_penerimaan ?? $konf->muzaki?->nominal_terakhir ?? 0), 0, ',', '.');
+                                                                            $waTanggal = $konf->tanggal_konfirmasi ? \Carbon\Carbon::parse($konf->tanggal_konfirmasi)->format('d/m/Y') : ($item->tanggal_penerimaan ? $item->tanggal_penerimaan->format('d/m/Y') : '-');
+                                                                        @endphp
+                                                                        <button type="button"
+                                                                                class="btn btn-sm btn-success px-2 py-0 fw-semibold d-inline-flex align-items-center gap-1 btn-kirim-wa-muzaki"
+                                                                                data-nama="{{ $konf->muzaki?->name ?? 'Muzaki' }}"
+                                                                                data-phone="{{ $konf->muzaki?->phone ?? '' }}"
+                                                                                data-nominal="{{ $waNominal }}"
+                                                                                data-tanggal="{{ $waTanggal }}"
+                                                                                data-nomor="{{ $konf->nomor_bukti ?: $item->nomor_bukti }}"
+                                                                                title="Kirim pesan konfirmasi via WhatsApp">
+                                                                            <i class="bi bi-whatsapp"></i> Kirim
+                                                                        </button>
                                                                     </td>
                                                                     @if(auth()->user()->canEditBidang('1'))
                                                                         <td class="text-center py-2 pe-2">
@@ -486,4 +503,5 @@
     });
 </script>
 @endpush
+@include('bidang1.shared.whatsapp-modal')
 @endsection

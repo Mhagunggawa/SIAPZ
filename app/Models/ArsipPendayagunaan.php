@@ -31,6 +31,7 @@ class ArsipPendayagunaan extends Model
         'catatan',
         'file_dokumen',
         'file_foto_usaha',
+        'status_berkas_spj',
         'created_by',
     ];
 
@@ -58,5 +59,31 @@ class ArsipPendayagunaan extends Model
     public function lampiranFiles()
     {
         return $this->hasMany(ArsipLampiranFile::class, 'parent_id')->where('parent_type', 'pendayagunaan');
+    }
+
+    /**
+     * Hitung status kelengkapan dokumentasi sesuai form Pendayagunaan (1 bagian: File Bukti Penyaluran).
+     *
+     * @return array{filled: int, required: int, complete: bool, label: string, missing: array<int, string>}
+     */
+    public function kelengkapanBerkas(): array
+    {
+        $files = $this->relationLoaded('lampiranFiles')
+            ? $this->lampiranFiles
+            : $this->lampiranFiles()->get();
+
+        $hasBukti = $files->isNotEmpty()
+            || !empty($this->file_dokumen)
+            || !empty($this->file_foto_usaha);
+
+        $filled = $hasBukti ? 1 : 0;
+
+        return [
+            'filled'   => $filled,
+            'required' => 1,
+            'complete' => $filled >= 1,
+            'label'    => $filled >= 1 ? 'Lengkap (1/1)' : 'Belum Lengkap (0/1)',
+            'missing'  => $filled >= 1 ? [] : ['File Bukti Penyaluran'],
+        ];
     }
 }

@@ -36,18 +36,76 @@
         </div>
     </div>
 
+    @php
+        $canManageStatusBerkas = auth()->check() && auth()->user()->hasRole(['admin', 'pelaksana_pendistribusian', 'pelaksana_pendayagunaan']);
+        $totalBerkasCount = $summary['total'] ?? $rows->count();
+        $lengkapBerkasCount = $summary['lengkap'] ?? $rows->where('status_berkas', 'lengkap')->count();
+        $belumLengkapBerkasCount = $summary['belum_lengkap'] ?? ($totalBerkasCount - $lengkapBerkasCount);
+    @endphp
+
+    <!-- Ringkasan Kelengkapan Dokumen SPJ -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card card-custom border shadow-xs mb-0 h-100">
+                <div class="card-body p-3 d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 48px; height: 48px; background-color: #EAF5F0; color: #164D3A;">
+                        <i class="bi bi-folder2-open fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="text-muted small fw-semibold">Total Dokumen SPJ Terupload</div>
+                        <div class="fs-4 fw-bold text-dark" id="summaryTotalBerkas">{{ $totalBerkasCount }} <span class="fs-6 fw-normal text-muted">Berkas</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-custom mb-0 h-100" style="border: 1.5px solid #6EE7B7; background-color: #F0FDF4;">
+                <div class="card-body p-3 d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 text-white" style="width: 48px; height: 48px; background-color: #16A34A;">
+                        <i class="bi bi-check-circle-fill fs-4"></i>
+                    </div>
+                    <div>
+                        <div class="small fw-bold" style="color: #065F46;">Dokumen Sudah Lengkap</div>
+                        <div class="fs-4 fw-bold" style="color: #065F46;" id="summaryLengkapBerkas">{{ $lengkapBerkasCount }} <span class="fs-6 fw-normal">Berkas</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card card-custom mb-0 h-100" style="border: 1.5px solid #FCD34D; background-color: #FFFBEB;">
+                <div class="card-body p-3 d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 text-dark" style="width: 48px; height: 48px; background-color: #F59E0B;">
+                        <i class="bi bi-exclamation-circle-fill fs-4 text-white"></i>
+                    </div>
+                    <div>
+                        <div class="small fw-bold" style="color: #92400E;">Dokumen Belum Lengkap</div>
+                        <div class="fs-4 fw-bold" style="color: #92400E;" id="summaryBelumLengkapBerkas">{{ $belumLengkapBerkasCount }} <span class="fs-6 fw-normal">Berkas</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Filter Bar -->
     <div class="card card-custom mb-4">
         <div class="card-body p-3">
             <form class="row g-2 align-items-center" method="GET">
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <label class="form-label small fw-bold text-muted mb-1">Cari Kegiatan / Penerima</label>
                     <div class="input-group">
                         <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                         <input class="form-control border-start-0" name="search" value="{{ request('search') }}" placeholder="Cari nama kegiatan atau penerima...">
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold text-muted mb-1">Status Berkas</label>
+                    <select class="form-select" name="status_berkas">
+                        <option value="">Semua Status</option>
+                        <option value="lengkap" @selected(request('status_berkas') === 'lengkap')>Sudah Lengkap</option>
+                        <option value="belum_lengkap" @selected(request('status_berkas') === 'belum_lengkap')>Belum Lengkap</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted mb-1">Bulan Kegiatan</label>
                     <select class="form-select" name="bulan">
                         <option value="">Semua Bulan</option>
@@ -64,7 +122,7 @@
                     <button class="btn btn-baznas w-100" title="Terapkan Filter">
                         <i class="bi bi-filter me-1"></i> Filter
                     </button>
-                    @if(request()->hasAny(['search', 'bulan']))
+                    @if(request()->hasAny(['search', 'bulan', 'status_berkas']))
                         <a href="{{ route('bidang2.spj.index') }}" class="btn btn-light border" title="Reset Filter">
                             <i class="bi bi-arrow-counterclockwise"></i>
                         </a>
@@ -96,19 +154,24 @@
         </div>
         <div class="card-body p-0">
             <div class="table-responsive w-100" style="overflow-x: auto;">
-                <table class="table table-hover table-striped align-middle mb-0 w-100" style="min-width: 960px;">
+                <table class="table table-hover table-striped align-middle mb-0 w-100" style="min-width: 1080px;">
                     <thead style="background-color: #14532D;">
                         <tr style="background-color: #14532D; color: #FFFFFF;">
                             <th class="ps-3 py-3 text-white text-nowrap" style="width: 140px; background-color: #14532D !important;">Bidang Program</th>
-                            <th class="py-3 text-white text-nowrap" style="width: 220px; background-color: #14532D !important;">No. Registrasi Arsip</th>
+                            <th class="py-3 text-white text-nowrap" style="width: 200px; background-color: #14532D !important;">No. Registrasi Arsip</th>
                             <th class="py-3 text-white" style="min-width: 180px; background-color: #14532D !important;">Nama Kegiatan Penyaluran</th>
                             <th class="py-3 text-white" style="min-width: 160px; background-color: #14532D !important;">Penerima Manfaat</th>
-                            <th class="py-3 text-white text-nowrap" style="width: 130px; background-color: #14532D !important;">Tanggal Kegiatan</th>
+                            <th class="py-3 text-white text-nowrap" style="width: 125px; background-color: #14532D !important;">Tanggal Kegiatan</th>
+                            <th class="text-center py-3 text-white text-nowrap" style="width: 195px; background-color: #14532D !important;">Status Kelengkapan Berkas</th>
                             <th class="text-center pe-3 py-3 text-white text-nowrap" style="width: 280px; background-color: #14532D !important;">Aksi Dokumen</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($rows as $r)
+                            @php
+                                $stBerkas = $r['status_berkas'] ?? 'belum_lengkap';
+                                $isLengkap = ($stBerkas === 'lengkap');
+                            @endphp
                             <tr>
                                 <td class="ps-3 py-3 text-nowrap">
                                     <span class="badge {{ strtolower($r['module']) === 'pendayagunaan' ? 'bg-success-subtle text-success border-success-subtle' : 'bg-primary-subtle text-primary border-primary-subtle' }} border px-2.5 py-1 fw-bold">
@@ -127,8 +190,49 @@
                                 <td class="py-3 text-nowrap">
                                     <i class="bi bi-calendar3 me-1 text-muted"></i>{{ \Carbon\Carbon::parse($r['date'])->format('d/m/Y') }}
                                 </td>
+                                <td class="text-center py-3 text-nowrap">
+                                    @if($canManageStatusBerkas)
+                                        <div class="d-inline-block">
+                                            <select class="form-select form-select-sm fw-bold select-status-berkas-spj"
+                                                    data-url="{{ route('bidang2.spj.update-status-berkas', [$r['module'], $r['id']]) }}"
+                                                    data-prev="{{ $stBerkas }}"
+                                                    style="min-height: 34px; width: 175px; cursor: pointer; border-radius: 8px; {{ $isLengkap ? 'background-color: #D1FAE5; color: #065F46; border: 1.5px solid #34D399;' : 'background-color: #FEF3C7; color: #92400E; border: 1.5px solid #FBBF24;' }}"
+                                                    title="Pilih status kelengkapan berkas SPJ">
+                                                <option value="lengkap" @selected($isLengkap) style="background-color: #FFFFFF; color: #065F46; font-weight: 700;">
+                                                    &#10004; Sudah Lengkap
+                                                </option>
+                                                <option value="belum_lengkap" @selected(!$isLengkap) style="background-color: #FFFFFF; color: #92400E; font-weight: 700;">
+                                                    &#9888; Belum Lengkap
+                                                </option>
+                                            </select>
+                                        </div>
+                                    @else
+                                        @if($isLengkap)
+                                            <span class="badge px-3 py-2 fw-bold d-inline-flex align-items-center gap-1.5"
+                                                  style="background-color: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7; font-size: 0.82rem;">
+                                                <i class="bi bi-check-circle-fill"></i> Sudah Lengkap
+                                            </span>
+                                        @else
+                                            <span class="badge px-3 py-2 fw-bold d-inline-flex align-items-center gap-1.5"
+                                                  style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; font-size: 0.82rem;">
+                                                <i class="bi bi-exclamation-circle-fill"></i> Belum Lengkap
+                                            </span>
+                                        @endif
+                                    @endif
+                                </td>
                                 <td class="text-center pe-3 py-3 text-nowrap">
                                     <div class="d-inline-flex flex-wrap gap-1.5 justify-content-center align-items-center">
+                                        <!-- Preview Dokumen SPJ (Modal Kertas A4 tanpa perlu download) -->
+                                        <button type="button"
+                                                class="btn btn-sm btn-baznas px-2.5 py-1 shadow-sm fw-bold d-inline-flex align-items-center btn-preview-spj"
+                                                data-preview-url="{{ route('bidang2.spj.preview', [$r['module'], $r['id']]) }}"
+                                                data-download-url="{{ route('bidang2.spj.export-word', [$r['module'], $r['id']]) }}"
+                                                data-number="{{ $r['number'] }}"
+                                                data-name="{{ $r['name'] }}"
+                                                title="Lihat Pratinjau (Preview) Dokumen SPJ tanpa perlu mengunduh">
+                                            <i class="bi bi-file-earmark-richtext-fill me-1 text-warning"></i> Preview
+                                        </button>
+
                                         <!-- Unduh Dokumen Word SPJ (.docx) -->
                                         <a class="btn btn-sm btn-primary px-3 py-1 shadow-sm fw-bold d-inline-flex align-items-center" href="{{ route('bidang2.spj.export-word', [$r['module'], $r['id']]) }}" title="Unduh berkas Word SPJ resmi (.docx)">
                                             <i class="bi bi-file-earmark-word-fill me-1 text-warning"></i> Unduh Word
@@ -158,7 +262,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-center py-5 text-muted">
+                                <td colspan="7" class="text-center py-5 text-muted">
                                     <i class="bi bi-file-earmark-x fs-2 d-block mb-2 text-muted"></i>
                                     Belum ada berkas dokumen SPJ yang sesuai dengan filter pencarian.
                                 </td>
@@ -436,11 +540,261 @@
         </div>
         @endif
     @endforeach
+
+    <!-- Modal Preview Dokumen SPJ (Tampilan Lembar Kertas A4 Persis File Word) -->
+    <div class="modal fade" id="modalPreviewSpjDoc" tabindex="-1" aria-labelledby="modalPreviewSpjDocLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: 960px;">
+            <div class="modal-content border-0 shadow-lg" style="border-radius: 12px; overflow: hidden;">
+                <div class="modal-header text-white py-2.5 px-4 d-flex align-items-center justify-content-between" style="background-color: #164D3A;">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-file-earmark-richtext-fill text-warning fs-4"></i>
+                        <div>
+                            <h6 class="modal-title fw-bold mb-0 text-white" id="modalPreviewSpjDocLabel">
+                                Preview Dokumen SPJ — <span id="previewSpjNumber" class="text-warning font-monospace"></span>
+                            </h6>
+                            <small class="text-white-50" id="previewSpjSubtitle">Tampilan pratinjau dokumen sesuai format unduhan Word (.docx)</small>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-light fw-bold px-3" id="btnPrintPreviewSpj" title="Cetak Dokumen SPJ">
+                            <i class="bi bi-printer-fill text-dark me-1"></i> Cetak / Print
+                        </button>
+                        <a href="#" class="btn btn-sm btn-gold fw-bold px-3" id="btnDownloadPreviewSpj" title="Unduh File Word (.docx)">
+                            <i class="bi bi-file-earmark-word-fill me-1"></i> Unduh Word (.docx)
+                        </a>
+                        <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-3 p-md-4" style="background-color: #525659; max-height: 78vh; overflow-y: auto;">
+                    <!-- Loading Spinner -->
+                    <div id="previewSpjLoading" class="text-center py-5 text-white">
+                        <div class="spinner-border text-warning mb-3" role="status" style="width: 2.5rem; height: 2.5rem;"></div>
+                        <div class="fw-semibold">Menyiapkan tampilan lembar dokumen SPJ...</div>
+                    </div>
+
+                    <!-- Lembar Kertas A4 -->
+                    <div id="previewSpjPaper" class="mx-auto bg-white shadow-lg d-none"
+                         style="max-width: 210mm; min-height: 297mm; padding: 18mm 20mm; font-family: 'Times New Roman', Times, serif; color: #000000; font-size: 11pt; line-height: 1.5; border-radius: 2px;">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2 px-4 d-flex justify-content-between align-items-center">
+                    <span class="text-muted small">
+                        <i class="bi bi-info-circle me-1"></i>Tampilan di atas sama dengan isi dokumen Word (.docx) ketika diunduh.
+                    </span>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" id="btnPrintPreviewSpjFooter">
+                            <i class="bi bi-printer me-1"></i> Cetak / Print
+                        </button>
+                        <a href="#" class="btn btn-sm btn-primary fw-bold" id="btnDownloadPreviewSpjFooter">
+                            <i class="bi bi-download me-1"></i> Unduh Word (.docx)
+                        </a>
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Handler perubahan Status Kelengkapan Berkas SPJ (Pelaksana Distribusi, Pelaksana Dayaguna, Admin)
+    const statusSelects = document.querySelectorAll('.select-status-berkas-spj');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+
+    function applyStatusSelectStyle(selectEl, statusVal) {
+        if (statusVal === 'lengkap') {
+            selectEl.style.backgroundColor = '#D1FAE5';
+            selectEl.style.color = '#065F46';
+            selectEl.style.border = '1.5px solid #34D399';
+        } else {
+            selectEl.style.backgroundColor = '#FEF3C7';
+            selectEl.style.color = '#92400E';
+            selectEl.style.border = '1.5px solid #FBBF24';
+        }
+    }
+
+    function recalculateSummaryCounters() {
+        const allSelects = document.querySelectorAll('.select-status-berkas-spj');
+        if (!allSelects.length) return;
+        let lengkap = 0;
+        let belum = 0;
+        allSelects.forEach(s => {
+            if (s.value === 'lengkap') lengkap++;
+            else belum++;
+        });
+        const elLengkap = document.getElementById('summaryLengkapBerkas');
+        const elBelum = document.getElementById('summaryBelumLengkapBerkas');
+        if (elLengkap) elLengkap.innerHTML = `${lengkap} <span class="fs-6 fw-normal">Berkas</span>`;
+        if (elBelum) elBelum.innerHTML = `${belum} <span class="fs-6 fw-normal">Berkas</span>`;
+    }
+
+    statusSelects.forEach(selectEl => {
+        selectEl.addEventListener('change', function () {
+            const newStatus = this.value;
+            const prevStatus = this.dataset.prev || 'belum_lengkap';
+            const url = this.dataset.url;
+
+            applyStatusSelectStyle(this, newStatus);
+            this.disabled = true;
+
+            fetch(url, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ status_berkas_spj: newStatus })
+            })
+            .then(res => {
+                if (!res.ok) throw new Error('Gagal memperbarui status');
+                return res.json();
+            })
+            .then(data => {
+                this.dataset.prev = newStatus;
+                recalculateSummaryCounters();
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: data.message || 'Status berkas berhasil diperbarui',
+                        showConfirmButton: false,
+                        timer: 2200,
+                        timerProgressBar: true
+                    });
+                }
+            })
+            .catch(() => {
+                this.value = prevStatus;
+                applyStatusSelectStyle(this, prevStatus);
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'error',
+                        title: 'Gagal menyimpan perubahan status berkas.',
+                        showConfirmButton: false,
+                        timer: 2500
+                    });
+                }
+            })
+            .finally(() => {
+                this.disabled = false;
+            });
+        });
+    });
+
+    // Handler Modal Preview Dokumen SPJ (Tampilan Kertas A4)
+    const previewModalEl = document.getElementById('modalPreviewSpjDoc');
+    const previewPaperEl = document.getElementById('previewSpjPaper');
+    const previewLoadingEl = document.getElementById('previewSpjLoading');
+    const previewNumEl = document.getElementById('previewSpjNumber');
+    const previewSubEl = document.getElementById('previewSpjSubtitle');
+    const btnDlTop = document.getElementById('btnDownloadPreviewSpj');
+    const btnDlFoot = document.getElementById('btnDownloadPreviewSpjFooter');
+    const btnPrintTop = document.getElementById('btnPrintPreviewSpj');
+    const btnPrintFoot = document.getElementById('btnPrintPreviewSpjFooter');
+
+    document.querySelectorAll('.btn-preview-spj').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const previewUrl = this.dataset.previewUrl;
+            const downloadUrl = this.dataset.downloadUrl;
+            const docNum = this.dataset.number || '';
+            const docName = this.dataset.name || '';
+
+            if (previewNumEl) previewNumEl.textContent = docNum;
+            if (previewSubEl) previewSubEl.textContent = docName;
+            if (btnDlTop) btnDlTop.href = downloadUrl;
+            if (btnDlFoot) btnDlFoot.href = downloadUrl;
+
+            if (previewPaperEl) {
+                previewPaperEl.innerHTML = '';
+                previewPaperEl.classList.add('d-none');
+            }
+            if (previewLoadingEl) {
+                previewLoadingEl.classList.remove('d-none');
+            }
+
+            if (previewModalEl && typeof bootstrap !== 'undefined') {
+                const bsModal = bootstrap.Modal.getOrCreateInstance(previewModalEl);
+                bsModal.show();
+            }
+
+            fetch(previewUrl, {
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(res => {
+                if (!res.ok) throw new Error('Gagal memuat pratinjau dokumen');
+                return res.json();
+            })
+            .then(data => {
+                if (previewLoadingEl) previewLoadingEl.classList.add('d-none');
+                if (previewPaperEl) {
+                    previewPaperEl.innerHTML = data.html || '<div class="text-center text-muted py-5">Isi dokumen tidak tersedia.</div>';
+                    previewPaperEl.classList.remove('d-none');
+                }
+            })
+            .catch(() => {
+                if (previewLoadingEl) previewLoadingEl.classList.add('d-none');
+                if (previewPaperEl) {
+                    previewPaperEl.innerHTML = '<div class="alert alert-danger mb-0">Gagal memuat pratinjau dokumen SPJ. Silakan gunakan tombol Unduh Word.</div>';
+                    previewPaperEl.classList.remove('d-none');
+                }
+            });
+        });
+    });
+
+    function printSpjPreviewPaper() {
+        if (!previewPaperEl || previewPaperEl.classList.contains('d-none')) return;
+        const printWin = window.open('', '_blank', 'width=900,height=750');
+        if (!printWin) return;
+        const docTitle = previewNumEl ? previewNumEl.textContent : 'SPJ';
+        printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Cetak SPJ - ${docTitle}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Times New Roman', Times, serif;
+            color: #000;
+            font-size: 11pt;
+            line-height: 1.5;
+            padding: 15mm;
+            background: #fff;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        img { max-width: 100%; height: auto; }
+        @media print {
+            body { padding: 0; }
+            .spj-page-break { page-break-before: always; border: none !important; margin: 0 !important; }
+            iframe { display: none; }
+        }
+    </style>
+</head>
+<body>
+    ${previewPaperEl.innerHTML}
+    <script>
+        window.onload = function() {
+            setTimeout(function() { window.print(); }, 350);
+        };
+    <\/script>
+</body>
+</html>`);
+        printWin.document.close();
+    }
+
+    btnPrintTop?.addEventListener('click', printSpjPreviewPaper);
+    btnPrintFoot?.addEventListener('click', printSpjPreviewPaper);
+
     const defaultSections = [
         { title: 'Estimasi (RAB)', desc: 'Rincian estimasi anggaran belanja dan kebutuhan penyaluran' },
         { title: 'Berita Acara (BAST)', desc: 'Berita acara serah terima bantuan ZIS' },

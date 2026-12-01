@@ -154,14 +154,12 @@ class DisposisiController extends Controller
         $no = $disposisi->nomor_surat_rujukan;
         $id = $disposisi->id;
 
-        ArsipFileController::delete($disposisi->file_lembar_disposisi);
-
         $disposisi->delete();
 
-        ActivityLog::record('delete', 'bidang_4', (string) $id, "Menghapus arsip lembar disposisi No. {$no}");
+        ActivityLog::record('delete', 'bidang_4', (string) $id, "Memindahkan arsip lembar disposisi No. {$no} ke Kotak Sampah");
 
         $route = Auth::user()->hasRole('waka_2') ? 'waka2.disposisi.index' : 'bidang4.disposisi.index';
-        return redirect()->route($route)->with('success', 'Arsip lembar disposisi berhasil dihapus.');
+        return redirect()->route($route)->with('success', 'Arsip lembar disposisi dipindahkan ke Kotak Sampah (Recycle Bin).');
     }
 
     public function exportWord(Request $request)

@@ -148,7 +148,10 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold">NIK KTP Mustahik</label>
-                        <input type="text" name="nik" class="form-control" value="{{ old('nik') }}" placeholder="16 digit NIK">
+                        <input type="text" name="nik" id="nikInputPdy" class="form-control @error('nik') is-invalid @enderror" value="{{ old('nik') }}" placeholder="16 digit NIK" autocomplete="off">
+                        <div class="invalid-feedback small" id="nikDuplicateFeedback">
+                            @error('nik') {{ $message }} @enderror
+                        </div>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold">Nomor Telepon / WhatsApp</label>
@@ -187,7 +190,7 @@
 
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Tanggal Kegiatan Penyerahan <span class="text-danger">*</span></label>
-                        <input type="date" name="tanggal_kegiatan" class="form-control" value="{{ old('tanggal_kegiatan', date('Y-m-d')) }}" required>
+                        <input type="date" name="tanggal_kegiatan" id="tanggalKegiatanPdy" class="form-control" value="{{ old('tanggal_kegiatan', date('Y-m-d')) }}" required>
                     </div>
                     @include('bidang2.status-proposal')
                     <div class="col-md-4">
@@ -196,7 +199,7 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold">Tanggal Penyerahan Selesai</label>
-                        <input type="date" name="tanggal_penyerahan" class="form-control" value="{{ old('tanggal_penyerahan') }}">
+                        <input type="date" name="tanggal_penyerahan" id="tanggalPenyerahanPdy" class="form-control" value="{{ old('tanggal_penyerahan') }}">
                     </div>
 
                     <div class="col-md-6">
@@ -229,9 +232,35 @@
 
                 <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
                     <a href="{{ route('bidang2.pendayagunaan.index') }}" class="btn btn-light border">Batal</a>
-                    <button type="submit" class="btn btn-baznas">Simpan Arsip Dayaguna</button>
+                    <button type="submit" id="btnSubmitPdy" class="btn btn-baznas">Simpan Arsip Dayaguna</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+{{-- Modal Peringatan Duplikasi NIK di Tahun yang Sama --}}
+<div class="modal fade" id="nikDuplicateModal" tabindex="-1" aria-labelledby="nikDuplicateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-danger-subtle border-danger-subtle">
+                <h5 class="modal-title fw-bold text-danger d-flex align-items-center" id="nikDuplicateModalLabel">
+                    <i class="bi bi-exclamation-octagon-fill text-danger me-2 fs-4"></i>
+                    Tidak Dapat Menyimpan Data (NIK Sudah Terdaftar)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2 text-dark" id="nikDuplicateModalMessage"></p>
+                <div class="alert alert-danger py-2 px-3 small mb-2">
+                    <i class="bi bi-lock-fill me-1"></i>
+                    Sistem mengunci tombol simpan karena NIK ini sudah menerima bantuan pada tahun yang sama.
+                </div>
+                <div id="nikDuplicateModalDetails" class="mt-2"></div>
+            </div>
+            <div class="modal-footer bg-light border-top-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+            </div>
         </div>
     </div>
 </div>
@@ -326,5 +355,194 @@
             this.value = raw > 0 ? String(raw).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : (this.value.trim() === '0' ? '0' : '');
         });
     });
+
+    // Deteksi Duplikasi NIK Mustahik di Tahun yang Sama
+    (function () {
+        const nikInput = document.getElementById('nikInputPdy');
+        const tglKegiatanInput = document.getElementById('tanggalKegiatanPdy');
+        const tglPenyerahanInput = document.getElementById('tanggalPenyerahanPdy');
+        const modalEl = document.getElementById('nikDuplicateModal');
+        const msgEl = document.getElementById('nikDuplicateModalMessage');
+        const detailsEl = document.getElementById('nikDuplicateModalDetails');
+        const feedbackEl = document.getElementById('nikDuplicateFeedback');
+        const submitBtn = document.getElementById('btnSubmitPdy');
+        const formEl = nikInput ? nikInput.closest('form') : null;
+
+        if (!nikInput || !modalEl) return;
+
+        let checkTimer = null;
+        let lastCheckedKey = '';
+        let bsModal = null;
+        let isNikBlocked = false;
+        let lastDuplicateData = null;
+
+        function getSelectedYear() {
+            const valPenyerahan = tglPenyerahanInput ? tglPenyerahanInput.value : '';
+            const valKegiatan = tglKegiatanInput ? tglKegiatanInput.value : '';
+            const rawDate = valPenyerahan || valKegiatan;
+            if (rawDate && /^\d{4}/.test(rawDate)) {
+                return rawDate.substring(0, 4);
+            }
+            return String(new Date().getFullYear());
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function setBlockedState(blocked, messageText = '') {
+            isNikBlocked = blocked;
+            if (blocked) {
+                nikInput.classList.add('is-invalid');
+                if (feedbackEl) {
+                    feedbackEl.textContent = messageText || 'NIK sudah menerima bantuan di tahun ini.';
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.classList.add('opacity-50');
+                }
+            } else {
+                nikInput.classList.remove('is-invalid');
+                if (feedbackEl) {
+                    feedbackEl.textContent = '';
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.classList.remove('opacity-50');
+                }
+            }
+        }
+
+        function showDuplicateModal(nik, tahun, records) {
+            if (!records || !records.length) return;
+
+            const datesList = records.map(r => `<strong>${escapeHtml(r.tanggal_formatted)}</strong>`).join(', ');
+            const plainDates = records.map(r => r.tanggal_formatted).join(', ');
+
+            msgEl.innerHTML = `NIK <strong>${escapeHtml(nik)}</strong> sudah mendapatkan bantuan di tahun <strong>${escapeHtml(tahun)}</strong> pada tanggal ${datesList}.`;
+
+            let listHtml = '<div class="list-group list-group-flush border rounded small">';
+            records.forEach(r => {
+                listHtml += `
+                    <div class="list-group-item bg-light py-2 px-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-dark">${escapeHtml(r.nama_mustahik_lembaga)}</span>
+                            <span class="badge bg-danger-subtle text-danger border border-danger">${escapeHtml(r.tanggal_formatted)}</span>
+                        </div>
+                        <div class="text-muted mt-1">
+                            Program: <strong>${escapeHtml(r.nama_program)}</strong> (${escapeHtml(r.jenis_bantuan)}) &bull; Rp ${escapeHtml(r.nominal_bantuan)}
+                        </div>
+                    </div>
+                `;
+            });
+            listHtml += '</div>';
+            detailsEl.innerHTML = listHtml;
+
+            setBlockedState(true, `Tidak dapat disimpan: NIK sudah menerima bantuan pada ${plainDates}.`);
+
+            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                if (!bsModal) {
+                    bsModal = new bootstrap.Modal(modalEl);
+                }
+                bsModal.show();
+            }
+        }
+
+        function checkNikDatabase(force = false) {
+            const nik = nikInput.value.trim();
+            if (!nik) {
+                lastCheckedKey = '';
+                lastDuplicateData = null;
+                setBlockedState(false);
+                return;
+            }
+
+            const tahun = getSelectedYear();
+            const key = `${nik}_${tahun}`;
+            if (!force && key === lastCheckedKey) {
+                if (isNikBlocked && lastDuplicateData) {
+                    showDuplicateModal(nik, lastDuplicateData.tahun, lastDuplicateData.records);
+                }
+                return;
+            }
+            lastCheckedKey = key;
+
+            const url = `{{ route('bidang2.pendayagunaan.check-nik') }}?nik=${encodeURIComponent(nik)}&tahun=${encodeURIComponent(tahun)}`;
+
+            fetch(url, {
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data && data.exists && Array.isArray(data.records) && data.records.length > 0) {
+                    lastDuplicateData = { tahun: data.tahun || tahun, records: data.records };
+                    showDuplicateModal(nik, data.tahun || tahun, data.records);
+                } else {
+                    lastDuplicateData = null;
+                    setBlockedState(false);
+                }
+            })
+            .catch(() => {});
+        }
+
+        nikInput.addEventListener('input', function () {
+            clearTimeout(checkTimer);
+            const val = this.value.trim();
+            if (!val) {
+                lastCheckedKey = '';
+                lastDuplicateData = null;
+                setBlockedState(false);
+                return;
+            }
+            if (val.length >= 16) {
+                checkNikDatabase();
+            } else {
+                checkTimer = setTimeout(() => checkNikDatabase(), 500);
+            }
+        });
+
+        nikInput.addEventListener('change', function () {
+            clearTimeout(checkTimer);
+            if (this.value.trim().length > 0) {
+                checkNikDatabase(true);
+            } else {
+                setBlockedState(false);
+            }
+        });
+
+        [tglKegiatanInput, tglPenyerahanInput].forEach(inp => {
+            if (inp) {
+                inp.addEventListener('change', function () {
+                    if (nikInput.value.trim().length > 0) {
+                        checkNikDatabase(true);
+                    }
+                });
+            }
+        });
+
+        if (formEl) {
+            formEl.addEventListener('submit', function (e) {
+                if (isNikBlocked) {
+                    e.preventDefault();
+                    if (lastDuplicateData) {
+                        showDuplicateModal(nikInput.value.trim(), lastDuplicateData.tahun, lastDuplicateData.records);
+                    }
+                }
+            });
+        }
+
+        // Cek otomatis saat halaman dimuat jika input NIK sudah terisi (mis. dari old('nik'))
+        if (nikInput.value.trim().length > 0) {
+            checkNikDatabase(true);
+        }
+    })();
 </script>
 @endpush

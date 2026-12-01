@@ -32,6 +32,56 @@ class ArsipPendayagunaanController extends Controller
         return view('bidang2.pendayagunaan.create', compact('defaultSub', 'programList', 'bantuanEkonomiList'));
     }
 
+    private function findDuplicateNikRecords(string $nik, int $tahun, ?int $excludeId = null)
+    {
+        $query = ArsipPendayagunaan::where('nik', $nik)
+            ->where(function ($q) use ($tahun) {
+                $q->whereYear('tanggal_penyerahan', $tahun)
+                  ->orWhere(function ($sq) use ($tahun) {
+                      $sq->whereNull('tanggal_penyerahan')->whereYear('tanggal_kegiatan', $tahun);
+                  })
+                  ->orWhereYear('tanggal_kegiatan', $tahun);
+            });
+
+        if ($excludeId) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        return $query->orderByDesc('tanggal_kegiatan')->get();
+    }
+
+    public function checkNik(Request $request)
+    {
+        $nik = trim((string) $request->query('nik', ''));
+        if ($nik === '') {
+            return response()->json(['exists' => false, 'records' => []]);
+        }
+
+        $tahun = (int) ($request->query('tahun') ?: date('Y'));
+        $excludeId = $request->filled('exclude_id') ? (int) $request->query('exclude_id') : null;
+
+        $records = $this->findDuplicateNikRecords($nik, $tahun, $excludeId)->map(function (ArsipPendayagunaan $r) {
+            $tgl = $r->tanggal_penyerahan ?: $r->tanggal_kegiatan ?: $r->created_at;
+            return [
+                'id'                    => $r->id,
+                'nomor_arsip'           => $r->nomor_arsip,
+                'nama_mustahik_lembaga' => $r->nama_mustahik_lembaga,
+                'nama_program'          => $r->nama_program,
+                'jenis_bantuan'         => $r->jenis_bantuan,
+                'nominal_bantuan'       => number_format((float) $r->nominal_bantuan, 0, ',', '.'),
+                'tanggal_formatted'     => $tgl ? $tgl->format('d/m/Y') : '-',
+                'tanggal_indo'          => $tgl ? $tgl->isoFormat('D MMMM Y') : '-',
+                'tahun'                 => $tgl ? $tgl->format('Y') : (string) date('Y'),
+            ];
+        })->values();
+
+        return response()->json([
+            'exists'  => $records->isNotEmpty(),
+            'tahun'   => $tahun,
+            'records' => $records,
+        ]);
+    }
+
     public function store(Request $request)
     {
         $request->merge([
@@ -62,6 +112,23 @@ class ArsipPendayagunaanController extends Controller
             'lampiran_tambahan' => 'nullable|array|max:20',
             'lampiran_tambahan.*' => 'file|mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png|max:15360',
         ]);
+
+        $nikClean = trim((string) ($data['nik'] ?? ''));
+        if ($nikClean !== '') {
+            $refDate = !empty($data['tanggal_penyerahan']) ? $data['tanggal_penyerahan'] : $data['tanggal_kegiatan'];
+            $tahun = (int) date('Y', strtotime($refDate));
+            $duplicates = $this->findDuplicateNikRecords($nikClean, $tahun);
+            if ($duplicates->isNotEmpty()) {
+                $first = $duplicates->first();
+                $tgl = $first->tanggal_penyerahan ?: $first->tanggal_kegiatan ?: $first->created_at;
+                $tglStr = $tgl ? $tgl->format('d/m/Y') : '-';
+                return back()
+                    ->withInput()
+                    ->withErrors([
+                        'nik' => "Tidak dapat menyimpan data. NIK {$nikClean} sudah pernah mendapatkan bantuan di tahun {$tahun} pada tanggal {$tglStr} ({$first->nama_program}).",
+                    ]);
+            }
+        }
 
         $data['created_by'] = auth()->id();
 

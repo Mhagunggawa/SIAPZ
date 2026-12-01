@@ -12,7 +12,7 @@
                     <h5 class="fw-bold mb-1" style="color: #164D3A;">Edit Catatan Konfirmasi Kuitansi</h5>
                     <p class="text-muted small mb-0">Perbarui status penyampaian atau berkas kuitansi.</p>
                 </div>
-                <a href="{{ route('bidang1.konfirmasi.index') }}" class="btn btn-sm btn-outline-secondary">
+                <a href="{{ !empty($redirectTo) ? $redirectTo : route('bidang1.muzaki.show', $konfirmasi->muzaki_id) }}" class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-arrow-left me-1"></i>Kembali
                 </a>
             </div>
@@ -30,6 +30,7 @@
             <form action="{{ route('bidang1.konfirmasi.update', $konfirmasi) }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
+                <input type="hidden" name="redirect_to" value="{{ old('redirect_to', $redirectTo ?? '') }}">
                 <div class="row g-3">
                     <div class="col-md-12">
                         <label class="form-label small fw-semibold">Pilih Muzaki Penerima Kuitansi <span class="text-danger">*</span></label>
@@ -88,7 +89,7 @@
                 </div>
 
                 <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
-                    <a href="{{ route('bidang1.konfirmasi.index') }}" class="btn btn-light border">Batal</a>
+                    <a href="{{ !empty($redirectTo) ? $redirectTo : route('bidang1.muzaki.show', $konfirmasi->muzaki_id) }}" class="btn btn-light border">Batal</a>
                     <button type="submit" class="btn btn-baznas">Perbarui Catatan Konfirmasi</button>
                 </div>
             </form>

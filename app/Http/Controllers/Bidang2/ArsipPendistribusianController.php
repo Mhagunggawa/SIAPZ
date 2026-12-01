@@ -32,6 +32,28 @@ class ArsipPendistribusianController extends Controller
         return view('bidang2.pendistribusian.create', compact('defaultSub', 'jenisBencanaList'));
     }
 
+    public function togglePin(Request $request, ArsipPendistribusian $pendistribusian)
+    {
+        abort_unless($request->user()->is_active && $request->user()->canEditBidang('2'), 403);
+
+        $pendistribusian->is_pinned = !$pendistribusian->is_pinned;
+        $pendistribusian->pinned_at = $pendistribusian->is_pinned ? now() : null;
+        $pendistribusian->save();
+
+        $statusMsg = $pendistribusian->is_pinned
+            ? "Arsip pendistribusian No. {$pendistribusian->nomor_arsip} berhasil di-pin ke paling atas."
+            : "Pin pada arsip pendistribusian No. {$pendistribusian->nomor_arsip} telah dilepas.";
+
+        ActivityLog::record(
+            'update',
+            'bidang_2',
+            (string) $pendistribusian->id,
+            $statusMsg
+        );
+
+        return back()->with('success', $statusMsg);
+    }
+
     /**
      * Parse input mata uang (Rupiah dengan titik pemisah ribuan, Rp, dsb.) ke float murni
      */

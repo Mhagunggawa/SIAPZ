@@ -927,6 +927,248 @@ class DocxGenerator
         return [];
     }
 
+    /**
+     * Render a .docx file directly into a clean A4 paper HTML string
+     * (including tables, paragraphs, styles, and embedded base64 images).
+     */
+    public static function renderDocxToHtml(string $filePath): string
+    {
+        if (!file_exists($filePath)) {
+            return '';
+        }
+
+        $zip = new ZipArchive();
+        if ($zip->open($filePath) !== true) {
+            return '';
+        }
+
+        $docXml  = $zip->getFromName('word/document.xml');
+        $relsXml = $zip->getFromName('word/_rels/document.xml.rels');
+
+        if (!$docXml) {
+            $zip->close();
+            return '';
+        }
+
+        // Map relationship IDs (rIdX) to base64 image data URIs
+        $imageMap = [];
+        if ($relsXml) {
+            $relsDom = new \DOMDocument();
+            libxml_use_internal_errors(true);
+            $relsDom->loadXML($relsXml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            libxml_clear_errors();
+
+            foreach ($relsDom->getElementsByTagName('Relationship') as $relNode) {
+                $id     = $relNode->getAttribute('Id');
+                $target = $relNode->getAttribute('Target');
+                $type   = $relNode->getAttribute('Type');
+
+                if (str_contains($type, '/image') && $target) {
+                    $zipPath = str_starts_with($target, 'word/') ? $target : ('word/' . ltrim($target, '/'));
+                    $bin = $zip->getFromName($zipPath);
+                    if ($bin !== false) {
+                        $ext = strtolower(pathinfo($zipPath, PATHINFO_EXTENSION));
+                        $mime = match ($ext) {
+                            'png'  => 'image/png',
+                            'gif'  => 'image/gif',
+                            'bmp'  => 'image/bmp',
+                            'webp' => 'image/webp',
+                            default => 'image/jpeg',
+                        };
+                        $imageMap[$id] = 'data:' . $mime . ';base64,' . base64_encode($bin);
+                    }
+                }
+            }
+        }
+
+        $zip->close();
+
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadXML($docXml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        libxml_clear_errors();
+
+        $xpath = new \DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+        $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+
+        $bodyNodes = $xpath->query('//w:body/*');
+        if (!$bodyNodes || $bodyNodes->length === 0) {
+            return '';
+        }
+
+        $html = '';
+
+        foreach ($bodyNodes as $node) {
+            if ($node->localName === 'p') {
+                // Check for page break
+                $brNodes = $xpath->query('.//w:br[@w:type="page"]', $node);
+                if ($brNodes && $brNodes->length > 0) {
+                    $html .= '<hr class="spj-page-break my-4" style="border-top: 2px dashed #CBD5E1;">';
+                }
+
+                // Alignment & style
+                $jcNode = $xpath->query('./w:pPr/w:jc', $node)->item(0);
+                $align  = $jcNode ? $jcNode->getAttribute('w:val') : 'left';
+                $textAlign = in_array($align, ['center', 'right', 'both'], true)
+                    ? ($align === 'both' ? 'justify' : $align)
+                    : 'left';
+
+                $pStyleNode = $xpath->query('./w:pPr/w:pStyle', $node)->item(0);
+                $pStyle = $pStyleNode ? $pStyleNode->getAttribute('w:val') : '';
+
+                $bdrBottom = $xpath->query('./w:pPr/w:pBdr/w:bottom', $node)->item(0);
+
+                // Collect images in this paragraph
+                $blips = $xpath->query('.//a:blip', $node);
+                $imgHtml = '';
+                if ($blips && $blips->length > 0) {
+                    foreach ($blips as $blip) {
+                        $embedId = $blip->getAttribute('r:embed') ?: $blip->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
+                        if ($embedId && isset($imageMap[$embedId])) {
+                            $imgHtml .= '<div class="my-2 text-center">'
+                                . '<img src="' . $imageMap[$embedId] . '" alt="Lampiran SPJ" class="img-fluid rounded border shadow-xs" style="max-height: 460px; object-fit: contain;">'
+                                . '</div>';
+                        }
+                    }
+                }
+
+                // Collect text runs
+                $runsHtml = '';
+                foreach ($xpath->query('./w:r', $node) as $rNode) {
+                    $textParts = [];
+                    foreach ($xpath->query('./w:t', $rNode) as $tNode) {
+                        $textParts[] = htmlspecialchars($tNode->textContent, ENT_QUOTES, 'UTF-8');
+                    }
+                    if (empty($textParts)) {
+                        continue;
+                    }
+                    $runText = nl2br(implode('', $textParts));
+
+                    $isBold   = $xpath->query('./w:rPr/w:b', $rNode)->length > 0;
+                    $isItalic = $xpath->query('./w:rPr/w:i', $rNode)->length > 0;
+                    $isUnder  = $xpath->query('./w:rPr/w:u', $rNode)->length > 0;
+                    $colorNode = $xpath->query('./w:rPr/w:color', $rNode)->item(0);
+                    $szNode    = $xpath->query('./w:rPr/w:sz', $rNode)->item(0);
+
+                    $styles = [];
+                    if ($isBold || in_array($pStyle, ['Heading1', 'Heading2'], true)) {
+                        $styles[] = 'font-weight: 700';
+                    }
+                    if ($isItalic) {
+                        $styles[] = 'font-style: italic';
+                    }
+                    if ($isUnder) {
+                        $styles[] = 'text-decoration: underline';
+                    }
+                    if ($colorNode && ($cVal = $colorNode->getAttribute('w:val')) && strtolower($cVal) !== 'auto') {
+                        $styles[] = 'color: #' . ltrim($cVal, '#');
+                    } elseif (in_array($pStyle, ['Heading1', 'Heading2'], true)) {
+                        $styles[] = 'color: #164D3A';
+                    }
+                    if ($szNode && ($szVal = (int) $szNode->getAttribute('w:val')) > 0) {
+                        $pt = round($szVal / 2, 1);
+                        $styles[] = 'font-size: ' . $pt . 'pt';
+                    }
+
+                    $styleAttr = !empty($styles) ? ' style="' . implode('; ', $styles) . ';"' : '';
+                    $runsHtml .= '<span' . $styleAttr . '>' . $runText . '</span>';
+                }
+
+                if ($bdrBottom && trim(strip_tags($runsHtml)) === '' && $imgHtml === '') {
+                    $html .= '<div style="border-bottom: 2.5px solid #164D3A; margin: 10px 0 18px 0;"></div>';
+                    continue;
+                }
+
+                if (trim(strip_tags($runsHtml)) !== '' || $imgHtml !== '') {
+                    $pMargin = in_array($pStyle, ['Heading1', 'Heading2'], true) ? 'margin: 10px 0 4px 0;' : 'margin: 0 0 6px 0;';
+                    if ($bdrBottom) {
+                        $pMargin .= ' border-bottom: 2.5px solid #164D3A; padding-bottom: 8px; margin-bottom: 16px;';
+                    }
+                    $html .= '<div style="text-align: ' . $textAlign . '; ' . $pMargin . '">' . $runsHtml . $imgHtml . '</div>';
+                }
+            } elseif ($node->localName === 'tbl') {
+                $borderNone = $xpath->query('./w:tblPr/w:tblBorders/w:top[@w:val="none"]', $node)->length > 0;
+                $tblClass = $borderNone ? 'w-100 my-3' : 'table table-bordered table-sm align-middle w-100 my-3';
+                $tblStyle = $borderNone
+                    ? 'border-collapse: collapse; border: none;'
+                    : 'border-collapse: collapse; border: 1px solid #999999; font-size: 10.5pt;';
+
+                $html .= '<table class="' . $tblClass . '" style="' . $tblStyle . '"><tbody>';
+
+                foreach ($xpath->query('./w:tr', $node) as $trNode) {
+                    $html .= '<tr>';
+                    foreach ($xpath->query('./w:tc', $trNode) as $tcNode) {
+                        $shdNode  = $xpath->query('./w:tcPr/w:shd', $tcNode)->item(0);
+                        $fill     = $shdNode ? $shdNode->getAttribute('w:fill') : '';
+                        $spanNode = $xpath->query('./w:tcPr/w:gridSpan', $tcNode)->item(0);
+                        $colspan  = $spanNode ? (int) $spanNode->getAttribute('w:val') : 1;
+
+                        $tdStyles = ['padding: 7px 10px', 'vertical-align: middle'];
+                        if (!$borderNone) {
+                            $tdStyles[] = 'border: 1px solid #999999';
+                        } else {
+                            $tdStyles[] = 'border: none';
+                        }
+                        if ($fill && strtolower($fill) !== 'auto') {
+                            $tdStyles[] = 'background-color: #' . ltrim($fill, '#');
+                            if (strtoupper($fill) === '164D3A') {
+                                $tdStyles[] = 'color: #FFFFFF';
+                            }
+                        }
+
+                        $colspanAttr = $colspan > 1 ? ' colspan="' . $colspan . '"' : '';
+                        $html .= '<td' . $colspanAttr . ' style="' . implode('; ', $tdStyles) . ';">';
+
+                        foreach ($xpath->query('./w:p', $tcNode) as $cellP) {
+                            $jcNode = $xpath->query('./w:pPr/w:jc', $cellP)->item(0);
+                            $align  = $jcNode ? $jcNode->getAttribute('w:val') : 'left';
+                            $cAlign = in_array($align, ['center', 'right'], true) ? $align : 'left';
+
+                            $cellRuns = '';
+                            foreach ($xpath->query('./w:r', $cellP) as $rNode) {
+                                $tParts = [];
+                                foreach ($xpath->query('./w:t', $rNode) as $tNode) {
+                                    $tParts[] = htmlspecialchars($tNode->textContent, ENT_QUOTES, 'UTF-8');
+                                }
+                                if (empty($tParts)) {
+                                    continue;
+                                }
+                                $txt = nl2br(implode('', $tParts));
+                                $isB = $xpath->query('./w:rPr/w:b', $rNode)->length > 0;
+                                $isU = $xpath->query('./w:rPr/w:u', $rNode)->length > 0;
+                                $cNode = $xpath->query('./w:rPr/w:color', $rNode)->item(0);
+
+                                $rSt = [];
+                                if ($isB) $rSt[] = 'font-weight: 700';
+                                if ($isU) $rSt[] = 'text-decoration: underline';
+                                if ($cNode && ($cv = $cNode->getAttribute('w:val')) && strtolower($cv) !== 'auto') {
+                                    $rSt[] = 'color: #' . ltrim($cv, '#');
+                                }
+                                $stAttr = !empty($rSt) ? ' style="' . implode('; ', $rSt) . ';"' : '';
+                                $cellRuns .= '<span' . $stAttr . '>' . $txt . '</span>';
+                            }
+
+                            if ($cellRuns !== '') {
+                                $html .= '<div style="text-align: ' . $cAlign . '; line-height: 1.45;">' . $cellRuns . '</div>';
+                            } else {
+                                $html .= '<div style="height: 18px;">&nbsp;</div>';
+                            }
+                        }
+
+                        $html .= '</td>';
+                    }
+                    $html .= '</tr>';
+                }
+
+                $html .= '</tbody></table>';
+            }
+        }
+
+        return $html;
+    }
+
     // ─── Helpers ──────────────────────────────────────────────────
 
     /**

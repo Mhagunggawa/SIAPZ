@@ -42,7 +42,13 @@ class SuratMasukController extends Controller
             });
         }
 
-        $suratMasukList = $query->latest('tanggal_diterima')->latest('id')->paginate(15)->withQueryString();
+        $suratMasukList = $query
+            ->orderByDesc('is_pinned')
+            ->orderByDesc('pinned_at')
+            ->latest('tanggal_diterima')
+            ->latest('id')
+            ->paginate(15)
+            ->withQueryString();
 
         $totalSurat = $suratMasukList->total();
         $kategoriList = MasterCategory::where('group', 'surat_masuk')->where('is_active', true)->get();
@@ -65,6 +71,28 @@ class SuratMasukController extends Controller
     {
         $kategoriList = MasterCategory::where('group', 'surat_masuk')->where('is_active', true)->get();
         return view('bidang4.surat-masuk.create', compact('kategoriList'));
+    }
+
+    public function togglePin(Request $request, ArsipSuratMasuk $suratMasuk)
+    {
+        abort_unless($request->user()->is_active && $request->user()->canEditBidang('4'), 403);
+
+        $suratMasuk->is_pinned = !$suratMasuk->is_pinned;
+        $suratMasuk->pinned_at = $suratMasuk->is_pinned ? now() : null;
+        $suratMasuk->save();
+
+        $statusMsg = $suratMasuk->is_pinned
+            ? "Surat masuk No. {$suratMasuk->nomor_surat} berhasil di-pin ke paling atas."
+            : "Pin pada surat masuk No. {$suratMasuk->nomor_surat} telah dilepas.";
+
+        ActivityLog::record(
+            'update',
+            'bidang_4',
+            (string) $suratMasuk->id,
+            $statusMsg
+        );
+
+        return back()->with('success', $statusMsg);
     }
 
     public function store(Request $request)
@@ -157,13 +185,11 @@ class SuratMasukController extends Controller
         $nomor = $surat_masuk->nomor_surat;
         $id = $surat_masuk->id;
 
-        ArsipFileController::delete($surat_masuk->file_surat);
-
         $surat_masuk->delete();
 
-        ActivityLog::record('delete', 'bidang_4', (string) $id, "Menghapus arsip Surat Masuk No. {$nomor}");
+        ActivityLog::record('delete', 'bidang_4', (string) $id, "Memindahkan arsip Surat Masuk No. {$nomor} ke Kotak Sampah");
 
-        return redirect()->route('bidang4.surat-masuk.index')->with('success', "Arsip Surat Masuk No. {$nomor} berhasil dihapus.");
+        return redirect()->route('bidang4.surat-masuk.index')->with('success', "Arsip Surat Masuk No. {$nomor} dipindahkan ke Kotak Sampah (Recycle Bin).");
     }
 
     public function exportExcel(Request $request)

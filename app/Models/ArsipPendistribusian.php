@@ -36,7 +36,10 @@ class ArsipPendistribusian extends Model
         'sumber_dana',
         'file_bast',
         'file_lpj',
+        'status_berkas_spj',
         'keterangan',
+        'is_pinned',
+        'pinned_at',
         'created_by',
     ];
 
@@ -50,6 +53,8 @@ class ArsipPendistribusian extends Model
             'total_anggaran' => 'decimal:2',
             'jumlah_kk_jiwa' => 'integer',
             'jumlah_paket_kk' => 'integer',
+            'is_pinned' => 'boolean',
+            'pinned_at' => 'datetime',
         ];
     }
 
@@ -104,5 +109,55 @@ class ArsipPendistribusian extends Model
             || str_contains($keg, 'rlhb')
             || str_contains($bnc, 'rlhb')
             || str_contains($keg, 'rumah layak huni');
+    }
+
+    /**
+     * Hitung status kelengkapan dokumentasi sesuai jenis bantuan pada form:
+     * - Bantuan Bencana (kemanusiaan_bencana): 2 bagian (Foto Bukti Bencana & Foto Bukti Penyaluran)
+     * - Jenis lainnya (paket_logistik, rlhb, dakwah_advokasi, kesehatan_darurat): 1 bagian (Bukti Penyaluran)
+     *
+     * @return array{filled: int, required: int, complete: bool, label: string, missing: array<int, string>}
+     */
+    public function kelengkapanBerkas(): array
+    {
+        $files = $this->relationLoaded('lampiranFiles')
+            ? $this->lampiranFiles
+            : $this->lampiranFiles()->get();
+
+        if ($this->sub_kategori === 'kemanusiaan_bencana') {
+            $hasBencana = $files->contains(fn ($f) => $f->file_title === 'Foto Bukti Bencana');
+            $hasPenyaluran = $files->contains(fn ($f) => $f->file_title === 'Foto Bukti Penyaluran');
+
+            $filled = ($hasBencana ? 1 : 0) + ($hasPenyaluran ? 1 : 0);
+            $missing = [];
+            if (!$hasBencana) {
+                $missing[] = 'Foto Bukti Bencana';
+            }
+            if (!$hasPenyaluran) {
+                $missing[] = 'Foto Bukti Penyaluran';
+            }
+
+            return [
+                'filled'   => $filled,
+                'required' => 2,
+                'complete' => $filled >= 2,
+                'label'    => $filled >= 2 ? 'Lengkap (2/2)' : "Belum Lengkap ({$filled}/2)",
+                'missing'  => $missing,
+            ];
+        }
+
+        $hasBukti = $files->isNotEmpty()
+            || !empty($this->file_bast)
+            || !empty($this->file_lpj);
+
+        $filled = $hasBukti ? 1 : 0;
+
+        return [
+            'filled'   => $filled,
+            'required' => 1,
+            'complete' => $filled >= 1,
+            'label'    => $filled >= 1 ? 'Lengkap (1/1)' : 'Belum Lengkap (0/1)',
+            'missing'  => $filled >= 1 ? [] : ['File Bukti Penyaluran'],
+        ];
     }
 }

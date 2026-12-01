@@ -129,6 +129,39 @@
                 </div>
             </div>
 
+            {{-- Status Kelengkapan Dokumentasi --}}
+            @php $kb = $arsip->kelengkapanBerkas(); @endphp
+            <div class="card card-custom border-0 shadow-sm mb-4" style="border-left: 4px solid {{ $kb['complete'] ? '#16A34A' : '#F59E0B' }} !important;">
+                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-folder-check text-{{ $kb['complete'] ? 'success' : 'warning' }} me-2"></i>Status Kelengkapan Berkas Dokumentasi
+                    </h6>
+                    @if($kb['complete'])
+                        <span class="badge px-2.5 py-1 fw-bold" style="background-color: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7;">
+                            <i class="bi bi-check-circle-fill me-1"></i>{{ $kb['label'] }}
+                        </span>
+                    @else
+                        <span class="badge px-2.5 py-1 fw-bold" style="background-color: #FEF3C7; color: #92400E; border: 1px solid #FCD34D;">
+                            <i class="bi bi-exclamation-circle-fill me-1"></i>{{ $kb['label'] }}
+                        </span>
+                    @endif
+                </div>
+                <div class="card-body p-3">
+                    @if($kb['complete'])
+                        <div class="small text-success fw-semibold">
+                            <i class="bi bi-check2-all me-1"></i>Seluruh dokumentasi yang disyaratkan ({{ $kb['filled'] }}/{{ $kb['required'] }} bagian) telah diunggah.
+                        </div>
+                    @else
+                        <div class="small text-warning-emphasis fw-semibold mb-1">
+                            <i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i>Dokumentasi belum lengkap ({{ $kb['filled'] }}/{{ $kb['required'] }} bagian terunggah).
+                        </div>
+                        <div class="small text-muted">
+                            Berkas yang masih kurang: <strong>{{ implode(', ', $kb['missing']) }}</strong>
+                        </div>
+                    @endif
+                </div>
+            </div>
+
             {{-- Dokumen BAST & LPJ --}}
             <div class="card card-custom border-0 shadow-sm mb-4">
                 <div class="card-header bg-white border-bottom py-3">

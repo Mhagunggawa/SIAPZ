@@ -5,9 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class ArsipSuratMasuk extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'arsip_surat_masuk';
 
     protected $fillable = [
@@ -21,6 +24,8 @@ class ArsipSuratMasuk extends Model
         'file_surat',
         'link_google_drive',
         'keterangan',
+        'is_pinned',
+        'pinned_at',
         'created_by',
     ];
 
@@ -29,6 +34,8 @@ class ArsipSuratMasuk extends Model
         return [
             'tanggal_surat' => 'date',
             'tanggal_diterima' => 'date',
+            'is_pinned' => 'boolean',
+            'pinned_at' => 'datetime',
         ];
     }
 

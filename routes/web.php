@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\TableExcelController;
 use App\Http\Controllers\BatchDeleteController;
+use App\Http\Controllers\GlobalSearchController;
 
 // Admin Controllers
 use App\Http\Controllers\Admin\UserController;
@@ -44,6 +45,7 @@ use App\Http\Controllers\Bidang4\SuratMasukController;
 use App\Http\Controllers\Bidang4\SuratKeluarController;
 use App\Http\Controllers\Bidang4\DisposisiController;
 use App\Http\Controllers\Bidang4\DokumenAdministrasiController;
+use App\Http\Controllers\Bidang4\RecycleBinController;
 
 /*
 |--------------------------------------------------------------------------
@@ -65,8 +67,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middl
 // Protected Routes
 Route::middleware('auth')->group(function () {
 
-    // Dashboard
+    // Dashboard & Global Search
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/global-search', [GlobalSearchController::class, 'search'])->name('global.search');
     Route::get('arsip-file/{path}', [ArsipFileController::class, 'show'])->where('path', '.*')->name('arsip.file');
     Route::get('excel/{resource}', [TableExcelController::class, 'export'])->name('excel.export');
     Route::post('excel/{resource}', [TableExcelController::class, 'import'])->name('excel.import');
@@ -79,6 +82,8 @@ Route::middleware('auth')->group(function () {
 
     // SPJ Word Export/Import & Multi-Photo Generator Routes
     Route::post('arsip-spj/generate-word', [ArsipSpjController::class, 'generateSpjDocx'])->middleware('bidang.access:2')->name('bidang2.spj.generate-word');
+    Route::patch('arsip-spj/{module}/{id}/status-berkas', [ArsipSpjController::class, 'updateStatusBerkas'])->middleware('bidang.access:2')->name('bidang2.spj.update-status-berkas');
+    Route::get('arsip-spj/{module}/{id}/preview', [ArsipSpjController::class, 'previewDocument'])->middleware('bidang.access:2')->name('bidang2.spj.preview');
     Route::get('arsip-spj/{module}/{id}/export-word', [ArsipSpjController::class, 'exportWord'])->middleware('bidang.access:2')->name('bidang2.spj.export-word');
     Route::post('arsip-spj/{module}/{id}/import-word', [ArsipSpjController::class, 'importWord'])->middleware('bidang.access:2')->name('bidang2.spj.import-word');
     Route::get('arsip-spj/{module}/{id}/word-file/{file}', [ArsipSpjController::class, 'downloadSpjWord'])->middleware('bidang.access:2')->name('bidang2.spj.download-word');
@@ -132,6 +137,8 @@ Route::middleware('auth')->group(function () {
     // -------------------------------------------------------------
     Route::middleware('bidang.access:2')->prefix('bidang-2')->name('bidang2.')->group(function () {
         Route::get('mustahik', [ArsipSpjController::class, 'mustahik'])->middleware('role:admin,ketua,waka_2,pelaksana_pendistribusian,pelaksana_pendayagunaan,pelaksana_keuangan,pelaksana_pelaporan_keuangan')->name('mustahik.index');
+        Route::get('pendayagunaan/check-nik', [ArsipPendayagunaanController::class, 'checkNik'])->name('pendayagunaan.check-nik');
+        Route::patch('pendistribusian/{pendistribusian}/toggle-pin', [ArsipPendistribusianController::class, 'togglePin'])->name('pendistribusian.toggle-pin');
         Route::resource('pendistribusian', ArsipPendistribusianController::class);
         Route::resource('pendayagunaan', ArsipPendayagunaanController::class);
 
@@ -209,11 +216,12 @@ Route::middleware('auth')->group(function () {
     // Bidang 4: Administrasi & Persuratan
     // -------------------------------------------------------------
     Route::middleware('bidang.access:4')->prefix('bidang-4')->name('bidang4.')->group(function () {
-        // Surat Masuk — Export/Import Excel & Word
+        // Surat Masuk — Export/Import Excel & Word & Pin
         Route::get('surat-masuk/export-excel', [SuratMasukController::class, 'exportExcel'])->name('surat-masuk.export-excel');
         Route::get('surat-masuk/export-word', [SuratMasukController::class, 'exportWord'])->name('surat-masuk.export-word');
         Route::get('surat-masuk/{suratMasuk}/export-word', [SuratMasukController::class, 'exportItemWord'])->name('surat-masuk.item-word');
         Route::post('surat-masuk/import-word', [SuratMasukController::class, 'importWord'])->name('surat-masuk.import-word');
+        Route::patch('surat-masuk/{suratMasuk}/toggle-pin', [SuratMasukController::class, 'togglePin'])->name('surat-masuk.toggle-pin');
 
         // Surat Keluar — Export/Import Excel & Word
         Route::get('surat-keluar/export-excel', [SuratKeluarController::class, 'exportExcel'])->name('surat-keluar.export-excel');
@@ -232,6 +240,12 @@ Route::middleware('auth')->group(function () {
         Route::get('dokumen/export-word', [DokumenAdministrasiController::class, 'exportWord'])->name('dokumen.export-word');
         Route::get('dokumen/{dokumen}/export-word', [DokumenAdministrasiController::class, 'exportItemWord'])->name('dokumen.item-word');
         Route::post('dokumen/import-word', [DokumenAdministrasiController::class, 'importWord'])->name('dokumen.import-word');
+
+        // Kotak Sampah / Recycle Bin Bidang 4
+        Route::get('kotak-sampah', [RecycleBinController::class, 'index'])->name('recycle-bin.index');
+        Route::post('kotak-sampah/{type}/{id}/restore', [RecycleBinController::class, 'restore'])->name('recycle-bin.restore');
+        Route::delete('kotak-sampah/{type}/{id}/force-delete', [RecycleBinController::class, 'forceDelete'])->name('recycle-bin.force-delete');
+        Route::delete('kotak-sampah/empty', [RecycleBinController::class, 'emptyTrash'])->name('recycle-bin.empty');
 
         Route::resource('surat-masuk', SuratMasukController::class);
         Route::resource('surat-keluar', SuratKeluarController::class);

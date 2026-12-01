@@ -208,12 +208,15 @@ class BatchDeleteController extends Controller
             }
 
             $recordIds = $records->pluck('id')->all();
+            $isSoftDeleteBidang4 = ($bidang === '4');
             $filesToDelete = [];
-            foreach ($records as $record) {
-                foreach ($fileColumns as $col) {
-                    $filePath = $record->{$col} ?? null;
-                    if ($filePath) {
-                        $filesToDelete[] = $filePath;
+            if (!$isSoftDeleteBidang4) {
+                foreach ($records as $record) {
+                    foreach ($fileColumns as $col) {
+                        $filePath = $record->{$col} ?? null;
+                        if ($filePath) {
+                            $filesToDelete[] = $filePath;
+                        }
                     }
                 }
             }
@@ -318,8 +321,9 @@ class BatchDeleteController extends Controller
                 return back()->with('info', "Tidak ada data {$label} yang dapat dihapus.");
             }
 
+            $isSoftDeleteBidang4 = ($bidang === '4');
             $filesToDelete = [];
-            if (!empty($fileColumns)) {
+            if (!$isSoftDeleteBidang4 && !empty($fileColumns)) {
                 (clone $query)->chunkById(100, function ($chunk) use ($fileColumns, &$filesToDelete) {
                     foreach ($chunk as $rec) {
                         foreach ($fileColumns as $col) {

@@ -155,13 +155,11 @@ class SuratKeluarController extends Controller
         $nomor = $surat_keluar->nomor_surat;
         $id = $surat_keluar->id;
 
-        ArsipFileController::delete($surat_keluar->file_surat);
-
         $surat_keluar->delete();
 
-        ActivityLog::record('delete', 'bidang_4', (string) $id, "Menghapus arsip Surat Keluar No. {$nomor}");
+        ActivityLog::record('delete', 'bidang_4', (string) $id, "Memindahkan arsip Surat Keluar No. {$nomor} ke Kotak Sampah");
 
-        return redirect()->route('bidang4.surat-keluar.index')->with('success', "Arsip Surat Keluar No. {$nomor} berhasil dihapus.");
+        return redirect()->route('bidang4.surat-keluar.index')->with('success', "Arsip Surat Keluar No. {$nomor} dipindahkan ke Kotak Sampah (Recycle Bin).");
     }
 
     public function exportExcel(Request $request)

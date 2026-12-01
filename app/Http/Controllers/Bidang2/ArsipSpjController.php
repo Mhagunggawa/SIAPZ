@@ -50,6 +50,7 @@ class ArsipSpjController extends Controller
                         'recipient' => $r->nama_penerima_kelompok,
                         'date' => $r->tanggal_penyaluran ?: $r->tanggal_kegiatan ?: $r->created_at,
                         'path' => $r->file_lpj,
+                        'status_berkas' => $r->status_berkas_spj ?: 'belum_lengkap',
                         'id' => $r->id
                     ])
             );
@@ -76,6 +77,7 @@ class ArsipSpjController extends Controller
                         'recipient' => $r->nama_mustahik_lembaga,
                         'date' => $r->tanggal_penyerahan ?: $r->tanggal_kegiatan ?: $r->created_at,
                         'path' => $r->file_dokumen,
+                        'status_berkas' => $r->status_berkas_spj ?: 'belum_lengkap',
                         'id' => $r->id
                     ])
             );
@@ -83,10 +85,61 @@ class ArsipSpjController extends Controller
         if ($request->filled('modul')) {
             $rows = $rows->where('module', strtolower($request->modul));
         }
+        if ($request->filled('status_berkas')) {
+            $rows = $rows->where('status_berkas', strtolower($request->status_berkas));
+        }
         if ($request->filled('search')) {
             $rows = $rows->filter(fn ($r) => str_contains(mb_strtolower($r['number'].' '.$r['name'].' '.$r['recipient']), mb_strtolower($request->search)));
         }
-        return view('bidang2.spj.index', ['rows' => $rows->sortByDesc('date')]);
+
+        $totalRows = $rows->count();
+        $lengkapCount = $rows->where('status_berkas', 'lengkap')->count();
+        $belumLengkapCount = $totalRows - $lengkapCount;
+
+        return view('bidang2.spj.index', [
+            'rows' => $rows->sortByDesc('date'),
+            'summary' => [
+                'total' => $totalRows,
+                'lengkap' => $lengkapCount,
+                'belum_lengkap' => $belumLengkapCount,
+            ],
+        ]);
+    }
+
+    public function updateStatusBerkas(Request $request, string $module, int $id)
+    {
+        $module = strtolower($module);
+        abort_unless(in_array($module, ['pendistribusian', 'pendayagunaan'], true), 404);
+
+        // Hanya Admin, Pelaksana Pendistribusian, dan Pelaksana Pendayagunaan yang boleh mengubah status berkas
+        $user = $request->user();
+        abort_unless(
+            $user && $user->is_active && $user->hasRole(['admin', 'pelaksana_pendistribusian', 'pelaksana_pendayagunaan']),
+            403,
+            'Hanya Pelaksana Pendistribusian, Pelaksana Pendayagunaan, atau Admin yang dapat mengubah status kelengkapan berkas SPJ.'
+        );
+
+        $data = $request->validate([
+            'status_berkas_spj' => 'required|in:lengkap,belum_lengkap',
+        ]);
+
+        $modelClass = $module === 'pendistribusian' ? ArsipPendistribusian::class : ArsipPendayagunaan::class;
+        $record = $modelClass::findOrFail($id);
+        $record->status_berkas_spj = $data['status_berkas_spj'];
+        $record->save();
+
+        $labelStatus = $data['status_berkas_spj'] === 'lengkap' ? 'Sudah Lengkap' : 'Belum Lengkap';
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'status_berkas_spj' => $record->status_berkas_spj,
+                'label' => $labelStatus,
+                'message' => "Status berkas SPJ [{$record->nomor_arsip}] berhasil diubah menjadi {$labelStatus}.",
+            ]);
+        }
+
+        return back()->with('success', "Status kelengkapan berkas SPJ [{$record->nomor_arsip}] berhasil diperbarui menjadi: {$labelStatus}.");
     }
 
     public function mustahik(Request $request)
@@ -222,51 +275,90 @@ class ArsipSpjController extends Controller
     }
 
     /**
-     * Export Word document for a specific SPJ record (real .docx via ZipArchive)
+     * Preview SPJ document inside modal (returns JSON with A4 paper HTML matching the downloaded Word document)
      */
-    public function exportWord(Request $request, string $module, int $id)
+    public function previewDocument(Request $request, string $module, int $id)
     {
-        // Validate module and authorization
         $module = strtolower($module);
-        abort_unless(in_array($module, ['pendistribusian', 'pendayagunaan']), 404);
-        
+        abort_unless(in_array($module, ['pendistribusian', 'pendayagunaan'], true), 404);
+
         $modelClass = $module === 'pendistribusian' ? ArsipPendistribusian::class : ArsipPendayagunaan::class;
         $record = $modelClass::findOrFail($id);
 
-        // Authorization check - only pelaksana_pendistribusian and pelaksana_pendayagunaan (and admin/ketua/waka_2)
         abort_unless($request->user()->is_active && $request->user()->canAccessBidang('2'), 403);
 
         $isPendistribusian = $module === 'pendistribusian';
+        $docxHtml = '';
 
-        // 1. Cek jika terdapat file Word asli/tersimpan di ArsipLampiranFile
+        // 1. Cek jika terdapat file Word (.docx) tersimpan di ArsipLampiranFile
         $wordDoc = ArsipLampiranFile::where('parent_type', 'spj_word_' . $module)
             ->where('parent_id', $id)
             ->latest()
             ->first();
 
-        if ($wordDoc && ($disk = ArsipFileController::diskFor($wordDoc->file_path))) {
-            $dlName = $wordDoc->file_name ?: ('SPJ_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $record->nomor_arsip) . '.docx');
-            return Storage::disk($disk)->download($wordDoc->file_path, $dlName, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            ]);
-        }
-
-        // 2. Cek jika file_lpj atau file_dokumen utama adalah berkas Word (.docx / .doc)
-        $mainFile = $isPendistribusian ? $record->file_lpj : $record->file_dokumen;
-        if ($mainFile && ($disk = ArsipFileController::diskFor($mainFile))) {
-            $ext = strtolower(pathinfo($mainFile, PATHINFO_EXTENSION));
-            if (in_array($ext, ['doc', 'docx'])) {
-                $dlName = 'SPJ_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $record->nomor_arsip) . '.' . $ext;
-                return Storage::disk($disk)->download($mainFile, $dlName, [
-                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                ]);
+        if ($wordDoc && ($fullWordPath = ArsipFileController::fullPath($wordDoc->file_path))) {
+            $ext = strtolower(pathinfo($fullWordPath, PATHINFO_EXTENSION));
+            if ($ext === 'docx') {
+                $docxHtml = DocxGenerator::renderDocxToHtml($fullWordPath);
             }
         }
 
-        // 3. Jika belum ada file Word tersimpan, generate Word secara otomatis on-the-fly
+        // 2. Cek jika file_lpj atau file_dokumen utama adalah berkas Word (.docx)
+        $mainFile = $isPendistribusian ? $record->file_lpj : $record->file_dokumen;
+        $mainFileExt = $mainFile ? strtolower(pathinfo($mainFile, PATHINFO_EXTENSION)) : '';
+        if ($docxHtml === '' && $mainFile && $mainFileExt === 'docx') {
+            if ($fullMainPath = ArsipFileController::fullPath($mainFile)) {
+                $docxHtml = DocxGenerator::renderDocxToHtml($fullMainPath);
+            }
+        }
+
+        // 3. Jika belum ada file .docx tersimpan (atau gagal diparse), susun on-the-fly menggunakan DocxGenerator lalu render ke HTML
+        if ($docxHtml === '') {
+            $docPayload = $this->buildSpjDocxPayload($record, $module, $id);
+            $generator = new DocxGenerator();
+            $tempDocx = $generator->create($docPayload);
+            try {
+                $docxHtml = DocxGenerator::renderDocxToHtml($tempDocx);
+            } finally {
+                if (file_exists($tempDocx)) {
+                    @unlink($tempDocx);
+                }
+            }
+        }
+
+        // 4. Jika berkas lampiran utama berupa PDF atau Gambar asli, tambahkan juga di bagian bawah kertas pratinjau
+        $extraAttachmentHtml = '';
+        if ($mainFile && !in_array($mainFileExt, ['doc', 'docx', ''], true) && ArsipFileController::diskFor($mainFile)) {
+            $fileUrl = htmlspecialchars(route('arsip.file', ['path' => $mainFile]), ENT_QUOTES, 'UTF-8');
+            if ($mainFileExt === 'pdf') {
+                $extraAttachmentHtml = '<hr class="my-4" style="border-top: 2px dashed #CBD5E1;">'
+                    . '<div class="mb-2 fw-bold" style="color: #164D3A; font-size: 12pt;"><i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>Berkas Lampiran Asli (PDF):</div>'
+                    . '<iframe src="' . $fileUrl . '" class="w-100 rounded border" style="height: 620px;" title="Pratinjau Lampiran PDF"></iframe>';
+            } elseif (in_array($mainFileExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'], true)) {
+                $extraAttachmentHtml = '<hr class="my-4" style="border-top: 2px dashed #CBD5E1;">'
+                    . '<div class="mb-2 fw-bold text-center" style="color: #164D3A; font-size: 12pt;"><i class="bi bi-image-fill text-success me-1"></i>Berkas Foto / Pindaian Lampiran Asli:</div>'
+                    . '<div class="text-center"><img src="' . $fileUrl . '" alt="Lampiran Asli" class="img-fluid rounded border shadow-xs" style="max-height: 550px; object-fit: contain;"></div>';
+            }
+        }
+
+        return response()->json([
+            'success'      => true,
+            'nomor_arsip'  => $record->nomor_arsip,
+            'title'        => $isPendistribusian ? $record->nama_kegiatan : $record->nama_program,
+            'module_label' => ucfirst($module),
+            'download_url' => route('bidang2.spj.export-word', [$module, $id]),
+            'html'         => $docxHtml . $extraAttachmentHtml,
+        ]);
+    }
+
+    /**
+     * Build standard DocxGenerator payload array for an SPJ record.
+     */
+    private function buildSpjDocxPayload($record, string $module, int $id): array
+    {
+        $isPendistribusian = $module === 'pendistribusian';
         $title = $isPendistribusian ? 'SURAT PERTANGGUNGJAWABAN PENYALURAN' : 'SURAT PERTANGGUNGJAWABAN PENDAYAGUNAAN';
 
-        // Build fields
         $fields = $isPendistribusian ? [
             ['label' => 'Nomor Arsip', 'value' => $record->nomor_arsip],
             ['label' => 'Nama Kegiatan', 'value' => $record->nama_kegiatan],
@@ -310,7 +402,6 @@ class ArsipSpjController extends Controller
             ['label' => 'Catatan', 'value' => $record->catatan ?? '-'],
         ];
 
-        // Collect attachment files (images and others)
         $lampiranFiles = ArsipLampiranFile::where('parent_type', $module)
             ->where('parent_id', $id)
             ->get();
@@ -326,7 +417,6 @@ class ArsipSpjController extends Controller
             ];
         }
 
-        // Collect uploaded SPJ Word documents
         $wordFiles = ArsipLampiranFile::where('parent_type', 'spj_word_' . $module)
             ->where('parent_id', $id)
             ->get()
@@ -336,16 +426,61 @@ class ArsipSpjController extends Controller
             ])
             ->toArray();
 
-        // Build DOCX
-        $generator = new DocxGenerator();
-        $docxPath = $generator->create([
+        return [
             'title'       => $title,
             'fields'      => $fields,
             'attachments' => $attachments,
             'word_files'  => $wordFiles,
             'creator'     => $record->creator?->name ?? 'System',
             'created_at'  => $record->created_at ? \Carbon\Carbon::parse($record->created_at)->format('d/m/Y H:i') : '-',
-        ]);
+        ];
+    }
+
+    /**
+     * Export Word document for a specific SPJ record (real .docx via ZipArchive)
+     */
+    public function exportWord(Request $request, string $module, int $id)
+    {
+        // Validate module and authorization
+        $module = strtolower($module);
+        abort_unless(in_array($module, ['pendistribusian', 'pendayagunaan']), 404);
+        
+        $modelClass = $module === 'pendistribusian' ? ArsipPendistribusian::class : ArsipPendayagunaan::class;
+        $record = $modelClass::findOrFail($id);
+
+        // Authorization check - only pelaksana_pendistribusian and pelaksana_pendayagunaan (and admin/ketua/waka_2)
+        abort_unless($request->user()->is_active && $request->user()->canAccessBidang('2'), 403);
+
+        $isPendistribusian = $module === 'pendistribusian';
+
+        // 1. Cek jika terdapat file Word asli/tersimpan di ArsipLampiranFile
+        $wordDoc = ArsipLampiranFile::where('parent_type', 'spj_word_' . $module)
+            ->where('parent_id', $id)
+            ->latest()
+            ->first();
+
+        if ($wordDoc && ($disk = ArsipFileController::diskFor($wordDoc->file_path))) {
+            $dlName = $wordDoc->file_name ?: ('SPJ_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $record->nomor_arsip) . '.docx');
+            return Storage::disk($disk)->download($wordDoc->file_path, $dlName, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            ]);
+        }
+
+        // 2. Cek jika file_lpj atau file_dokumen utama adalah berkas Word (.docx / .doc)
+        $mainFile = $isPendistribusian ? $record->file_lpj : $record->file_dokumen;
+        if ($mainFile && ($disk = ArsipFileController::diskFor($mainFile))) {
+            $ext = strtolower(pathinfo($mainFile, PATHINFO_EXTENSION));
+            if (in_array($ext, ['doc', 'docx'])) {
+                $dlName = 'SPJ_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $record->nomor_arsip) . '.' . $ext;
+                return Storage::disk($disk)->download($mainFile, $dlName, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                ]);
+            }
+        }
+
+        // 3. Jika belum ada file Word tersimpan, generate Word secara otomatis on-the-fly
+        $generator = new DocxGenerator();
+        $docxPath = $generator->create($this->buildSpjDocxPayload($record, $module, $id));
 
         $filename = 'SPJ_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $record->nomor_arsip) . '_' . date('Ymd') . '.docx';
 

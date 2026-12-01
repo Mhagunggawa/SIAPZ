@@ -90,10 +90,15 @@
                                 <th>Status</th>
                                 <th>Catatan</th>
                                 <th class="text-center">Berkas</th>
+                                <th class="text-center">WhatsApp</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse($muzaki->konfirmasi as $k)
+                                @php
+                                    $nominalWa = number_format((float) ($k->penerimaan?->total_penerimaan ?? $muzaki->nominal_terakhir ?? 0), 0, ',', '.');
+                                    $tanggalWa = $k->tanggal_konfirmasi ? $k->tanggal_konfirmasi->format('d/m/Y') : '-';
+                                @endphp
                                 <tr>
                                     <td>{{ $k->tanggal_konfirmasi->format('d/m/Y') }}</td>
                                     <td><code>{{ $k->nomor_bukti }}</code></td>
@@ -113,10 +118,22 @@
                                             <span class="text-muted">-</span>
                                         @endif
                                     </td>
+                                    <td class="text-center">
+                                        <button type="button"
+                                                class="btn btn-sm btn-success px-2.5 py-1 fw-semibold d-inline-flex align-items-center gap-1 btn-kirim-wa-muzaki"
+                                                data-nama="{{ $muzaki->name }}"
+                                                data-phone="{{ $muzaki->phone }}"
+                                                data-nominal="{{ $nominalWa }}"
+                                                data-tanggal="{{ $tanggalWa }}"
+                                                data-nomor="{{ $k->nomor_bukti }}"
+                                                title="Kirim pesan konfirmasi via WhatsApp">
+                                            <i class="bi bi-whatsapp"></i> Kirim WA
+                                        </button>
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="text-center py-3 text-muted">Belum ada riwayat konfirmasi kuitansi untuk muzaki ini.</td>
+                                    <td colspan="7" class="text-center py-3 text-muted">Belum ada riwayat konfirmasi kuitansi untuk muzaki ini.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -126,4 +143,6 @@
         </div>
     </div>
 </div>
+
+@include('bidang1.shared.whatsapp-modal')
 @endsection
